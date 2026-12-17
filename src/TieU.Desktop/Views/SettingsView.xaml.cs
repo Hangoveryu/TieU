@@ -46,7 +46,8 @@ public partial class SettingsView : UserControl
     if (!_fileOperation) DataProgress.Text = "";
     Scroller.ScrollToTop();
     RefreshState();
-    (_fileOperation ? DataTab : GeneralTab).Focus();
+    var tab = _fileOperation ? DataTab : GeneralTab;
+    if (!tab.Focus()) { tab.UpdateLayout(); tab.Focus(); }
   }
 
   internal void RefreshState()
@@ -383,7 +384,7 @@ public partial class SettingsView : UserControl
       Help.Children.Add(row);
     }
     Group("定位与查找");
-    Line("↑  ↓   /   PgUp  PgDn", "移动选中项或翻页");
+    Line("↑ ↓ / PgUp PgDn", "移动选中项或翻页");
     Line("Ctrl + F", "在历史中查找");
     Line("Alt + 1 … 9", "快选前九项，松开 Alt 执行");
     Line("F5", "更新当前列表");

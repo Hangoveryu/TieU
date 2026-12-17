@@ -84,7 +84,8 @@ public partial class PreviewView : UserControl
     Editor.ScrollToHome();
     Editor.IsUndoEnabled = true;
     TextState();
-    Editor.Focus();
+    // An editor revealed for the first time cannot take keyboard focus until arranged.
+    if (!Editor.Focus()) { Editor.UpdateLayout(); Editor.Focus(); }
   }
 
   private void TextState()

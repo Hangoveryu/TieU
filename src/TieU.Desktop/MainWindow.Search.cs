@@ -156,7 +156,8 @@ public partial class MainWindow
   private void UpdateFilterLabel(DateTime now)
   {
     FilterLabel.Text = string.Join("  ·  ", new[] { _since > 0 ? PagedHistory.DayLabel(_since, now) : "",
-      ClipRow.DisplayName(_source) }.Where(x => x != ""));
+      ClipRow.SourceLabel(_source) }.Where(x => x != ""));
+    System.Windows.Automation.AutomationProperties.SetName(ActiveFilter, "清除筛选，" + FilterLabel.Text);
   }
 
   private void RefreshClock()
@@ -270,7 +271,7 @@ public partial class MainWindow
       AddAction(menu, "全部来源", _source == "" ? "Checkmark" : "Apps", () => ApplyFilter(_since, ""));
       foreach (string name in sources.Where(x => x.Length > 0))
       {
-        AddAction(menu, ClipRow.DisplayName(name), _source == name ? "Checkmark" : "Window",
+        AddAction(menu, ClipRow.SourceLabel(name), string.Equals(_source, name, StringComparison.OrdinalIgnoreCase) ? "Checkmark" : "Window",
           () => ApplyFilter(_since, name));
       }
       menu.IsOpen = true;

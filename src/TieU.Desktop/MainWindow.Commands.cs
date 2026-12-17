@@ -21,6 +21,7 @@ public partial class MainWindow
 {
   private long _selectedAtPress;
   private Point _positionAtPress;
+  private bool _chooseAtPress;
   private bool _editing;
   private ClipboardRequest? _submission;
   private bool _restoringFocus;
@@ -45,6 +46,7 @@ public partial class MainWindow
         ((FrameworkElement)sender).DataContext is not ClipRow { Item: { } item } row) return;
     _interacted = true;
     _selectedAtPress = item.Id;
+    _chooseAtPress = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || _chosen.Count > 0;
     _positionAtPress = e.GetPosition(History);
     History.SelectedIndex = row.Index;
     e.Handled = true;
@@ -60,7 +62,7 @@ public partial class MainWindow
         Math.Abs(move.X) > SystemParameters.MinimumHorizontalDragDistance ||
         Math.Abs(move.Y) > SystemParameters.MinimumVerticalDragDistance) return;
     e.Handled = true;
-    if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || _chosen.Count > 0)
+    if (_chooseAtPress || Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || _chosen.Count > 0)
       Choose(row);
     else _ = CommitAsync(item.Id);
   }
@@ -184,13 +186,18 @@ public partial class MainWindow
       var removed = await _session.Data.Run(db => db.Delete(new[] { id }));
       if (_generation != generation) return;
       _chosen.Remove(id);
-      _deleted = removed;
       _undoTimer.Stop();
-      _undoTimer.Interval = TimeSpan.FromSeconds(6);
-      _undoTimer.Start();
+      _deleted = null;
       await ReloadAsync(Math.Max(0, index));
       if (generation != _generation) return;
-      Notify(removed.Count > 0 ? "已删除 1 条记录" : "记录已不存在", removed.Count > 0);
+      if (removed.Count == 0) Notify("记录已不存在");
+      else
+      {
+        _deleted = removed;
+        _undoTimer.Interval = UndoWindow;
+        _undoTimer.Start();
+        Notify("已删除 1 条记录", true);
+      }
       FocusSearch();
     }
     catch (Exception e) { Fail("history.delete", e, "删除失败，记录未更改"); }

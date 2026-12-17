@@ -184,6 +184,7 @@ internal static partial class Program
     await Click(panel.PreviewButton);
     await Until(() => panel.Preview.IsVisible, "open preview");
     await Snap(panel, "preview");
+    Check(panel.Preview.Editor.IsKeyboardFocused, "first preview focus");
     Check(panel.Preview.Editor.Text.StartsWith("我把"), "preview selection");
     panel.Preview.Editor.AppendText(" 明天见！");
     Check(panel.Preview.Revert.IsEnabled, "can revert");
@@ -194,11 +195,13 @@ internal static partial class Program
     await Click(panel.PreviewButton);
     await Until(() => panel.Preview.Picture.Source != null, "open image preview");
     await Snap(panel, "photo");
+    Check(panel.Preview.Scroller.IsKeyboardFocused, "first picture focus");
     await Click(panel.Back);
     Check(panel.Preview.Picture.Source == null, "release preview");
     await Click(panel.SettingsButton);
     var settings = panel.Options;
     await Snap(panel, "general");
+    Check(settings.GeneralTab.IsKeyboardFocused, "first settings focus");
     Check(!settings.Startup.IsEnabled, "no portable auto-start");
     await Click(settings.PrivacyTab);
     await Snap(panel, "privacy");
@@ -232,6 +235,7 @@ internal static partial class Program
     await panel.OpenAsync(false);
     Check(panel.History.SelectedIndex == 0, "reopen at top");
     await Regression(panel, session);
+    await Interactions(panel);
     await CommitTests(panel, session);
     await OptionsTests(panel, session);
     await PrivacyTests(panel, session);

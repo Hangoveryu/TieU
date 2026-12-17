@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -27,6 +28,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
   private readonly HistorySession _session;
+  private static readonly TimeSpan UndoWindow = TimeSpan.FromSeconds(6);
   private readonly DispatcherTimer _noticeTimer = new();
   private readonly DispatcherTimer _undoTimer = new();
   private readonly List<long> _chosen = new();
@@ -70,6 +72,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     _session = session;
     InitializeComponent();
+    WatchComposition();
+    PreviewMouseDown += (_, _) => _quickId = 0;
     Width = Prefs.Width;
     Height = Prefs.Height;
     History.DataContext = this;
@@ -244,6 +248,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     AltHints = false;
     _quickId = 0;
+    _selectedAtPress = 0;
+    _composition = null;
     if (!_restoringFocus) CancelSubmission();
     if (_fixed || _released || _modal || _sending || _session.Busy || _menu?.IsOpen == true) return;
     int generation = _generation;
@@ -275,10 +281,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _query?.Cancel();
     _query = null;
     _quickId = 0;
+    _composition = null;
     _interacted = false;
     _selectedAtPress = 0;
     _kind = ClipFilter.All;
     _source = "";
+    FilterLabel.Text = "";
+    AutomationProperties.SetName(ActiveFilter, "清除筛选");
     _since = 0;
     _chosen.Clear();
     _menu?.SetCurrentValue(ContextMenu.IsOpenProperty, false);
@@ -331,6 +340,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
       Prefs.AutoPaste ? "先点选需要输入的位置，再用快捷键唤起贴友" : "已在设置中关闭自动回贴";
     TargetGlyph.Kind = send ? "ArrowReply" : "Clipboard";
     DefaultAction.Text = send ? "回贴" : "复制";
+    AutomationProperties.SetName(Commit, send ? target : "复制选中内容");
     Preview.SetTarget(send, target, textOnly);
   }
 
@@ -437,7 +447,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     UndoButton.Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
     Toast.Visibility = Visibility.Visible;
     AnimateIn(Toast);
-    _noticeTimer.Interval = TimeSpan.FromMilliseconds(undo ? 5500 : Math.Min(6200, Math.Max(1650, 115 * message.Length)));
+    _noticeTimer.Interval = undo ? UndoWindow : TimeSpan.FromMilliseconds(Math.Min(6200, Math.Max(1650, 115 * message.Length)));
     _noticeTimer.Start();
   }
 

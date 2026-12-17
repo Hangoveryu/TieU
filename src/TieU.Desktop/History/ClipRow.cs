@@ -37,7 +37,8 @@ internal sealed class ClipRow : INotifyPropertyChanged
   public bool IsChosen => _order.Length != 0;
   public string Order => _order;
   public string Shortcut => Index is >= 0 and < 9 ? (Index + 1).ToString() : "";
-  public string AccessibleText => Title + "，" + Detail + (Pinned ? "，已置顶" : "");
+  public string AccessibleText => Title + "，" + Detail + (Pinned ? "，已置顶" : "") +
+    (IsChosen ? "，合并第 " + Order + " 条" : "");
 
   public BitmapSource? Thumbnail
   {
@@ -89,6 +90,7 @@ internal sealed class ClipRow : INotifyPropertyChanged
     _order = order > 0 ? order.ToString() : "";
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChosen)));
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Order)));
+    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleText)));
   }
 
   private static string Description(ClipItem item, DateTime now)
@@ -142,6 +144,12 @@ internal sealed class ClipRow : INotifyPropertyChanged
         result.Append(value[++i]);
     }
     return result.Length == 0 ? "空白文本" : result.ToString();
+  }
+
+  internal static string SourceLabel(string source)
+  {
+    string label = DisplayName(source);
+    return label is "微信" or "截图工具" && label != source ? label + "（" + source + "）" : label;
   }
 
   internal static string DisplayName(string source)

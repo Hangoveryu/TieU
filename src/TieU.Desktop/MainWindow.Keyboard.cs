@@ -9,9 +9,32 @@ namespace TieU.Desktop;
 public partial class MainWindow
 {
   private long _quickId;
+  private TextComposition? _composition;
+
+  private void WatchComposition()
+  {
+    // Some IMEs deliver ordinary navigation / confirmation keys between these events.
+    // The focused editor owns those keys until the composition ends or it loses focus.
+    AddHandler(TextCompositionManager.PreviewTextInputStartEvent, new TextCompositionEventHandler((_, e) =>
+    {
+      if (Keyboard.FocusedElement is not TextBox) return;
+      _composition = e.TextComposition;
+      _quickId = 0;
+      AltHints = false;
+    }), true);
+    AddHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler((_, e) =>
+    {
+      if (_composition == e.TextComposition) _composition = null;
+    }), true);
+    AddHandler(Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, _) => _composition = null), true);
+  }
+
   private void KeyPressed(object sender, KeyEventArgs e)
   {
-    if (e.Handled || e.Key is Key.ImeProcessed or Key.DeadCharProcessed || _modal || _menu?.IsOpen == true) return;
+    // A new key supersedes the old number, even when the new choice is invalid.
+    if (!e.IsRepeat) _quickId = 0;
+    if (_composition != null || e.Handled || e.Key is Key.ImeProcessed or Key.DeadCharProcessed ||
+        _modal || _menu?.IsOpen == true) return;
     Key key = e.Key == Key.System ? e.SystemKey : e.Key;
     var modifiers = Keyboard.Modifiers;
     bool ctrl = modifiers == ModifierKeys.Control;
@@ -25,7 +48,6 @@ public partial class MainWindow
     if (key == Key.Escape && plain)
     {
       e.Handled = true;
-      _quickId = 0;
       CancelSubmission();
       if (!InHistory) ReturnToList();
       else if (_chosen.Count > 0) CancelBatch();
@@ -43,6 +65,7 @@ public partial class MainWindow
     }
     if (key is Key.LeftAlt or Key.RightAlt)
     {
+      if (modifiers.HasFlag(ModifierKeys.Control) || modifiers.HasFlag(ModifierKeys.Shift)) return;
       AltHints = true;
       e.Handled = true;
       return;
@@ -51,7 +74,8 @@ public partial class MainWindow
     {
       e.Handled = true;
       int index = key - Key.D1;
-      if (!e.IsRepeat && !_loading && _chosen.Count == 0 && _rows != null && index < _rows.Count)
+      if (AltHints && !e.IsRepeat && !_loading && !_editing && !_sending && _chosen.Count == 0 &&
+          _rows != null && index < _rows.Count)
       {
         MoveTo(index);
         _quickId = Selection?.Item?.Id ?? 0;

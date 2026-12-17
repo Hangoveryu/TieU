@@ -277,7 +277,7 @@
                     <ui:Glyph Kind="Copy" Width="18" Height="18" />
                   </Button>
                   <Border Margin="6,5,8,5" Width="1" Background="{DynamicResource Stroke}" />
-                  <Button Padding="3,3" x:Name="Commit" Click="CommitClicked">
+                  <Button Padding="3,3" x:Name="Commit" Click="CommitClicked" AutomationProperties.AcceleratorKey="Enter">
                     <StackPanel Orientation="Horizontal">
                       <Border Style="{StaticResource Keycap}">
                         <TextBlock Text="Enter" FontSize="11.5" />
