@@ -22,9 +22,10 @@ public partial class App : Application
   private int _pending;
   private bool _subscribed;
 
-  internal int RunDesktop(AppFiles files, bool quiet, EventWaitHandle activate)
+  internal int RunDesktop(AppFiles files, bool quiet, EventWaitHandle activate, StoreQueue data)
   {
     _files = files;
+    _data = data;
     _quiet = quiet;
     var wait = ThreadPool.RegisterWaitForSingleObject(activate, (_, _) =>
     {
@@ -43,23 +44,24 @@ public partial class App : Application
     base.OnStartup(e);
     try
     {
-      _data = new StoreQueue(_files.Database);
-      var preferences = await _data.Ready;
+      var preferences = await _data!.Ready;
       if (_exiting) return;
-      Palette.Apply(preferences.Theme);
       _session = new HistorySession(_files, _data, preferences);
       _session.Issue += Report;
       _session.HotKey.Pressed += () => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(Summon));
+      _subscribed = true;
+      SystemEvents.PowerModeChanged += PowerMode;
+      SystemEvents.SessionSwitch += SessionChanged;
       var start = _session.StartAsync();
+      // The listener needs persisted privacy settings but does not need WPF templates.
+      InitializeComponent();
+      Palette.Apply(preferences.Theme);
       _tray = new Tray(_session, ShowFromTray, () => OpenSettings(), () => _ = ExitAsync());
       _panel = new MainWindow(_session);
       MainWindow = _panel;
       _session.OptionsChanged += UpdateTheme;
       SystemEvents.UserPreferenceChanged += SystemThemeChanged;
-      SystemEvents.PowerModeChanged += PowerMode;
-      SystemEvents.SessionSwitch += SessionChanged;
       SystemParameters.StaticPropertyChanged += SystemParametersChanged;
-      _subscribed = true;
       await start;
       if (_exiting) return;
       if (!_quiet || Interlocked.Exchange(ref _pending, 0) != 0) await _panel.OpenAsync(false);
@@ -187,8 +189,6 @@ public partial class App : Application
   {
     _exiting = true;
     Release();
-    try { _data?.Dispose(); }
-    catch (Exception problem) { _files.Log("shutdown", problem); }
     base.OnExit(e);
   }
 }

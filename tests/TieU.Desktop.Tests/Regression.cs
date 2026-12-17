@@ -48,6 +48,32 @@ internal static partial class Program
       await Until(() => panel.History.Items.Count == 9 && !panel.Refresh.IsVisible, "explicit refresh");
 
       await CheckPageOrder(data, added, now);
+      // Six 64-row pages were enough to hide WPF's full-list measurement until row 385.
+      await data.Execute(db =>
+      {
+        for (int i = 0; i < 224; i++)
+        {
+          string body = i % 2 == 0 ? new string('验', 120) : "短";
+          added.Add(db.RecordText(body + i, "Measure", now - 3000 - i).Id);
+        }
+      });
+      for (int i = 0; i < 3; i++)
+      {
+        await panel.ReloadAsync();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var source = (PagedHistory)panel.History.ItemsSource;
+        Check(source.Count > 384 && source[0].Ready && source[1].Ready &&
+          ReferenceEquals(panel.History.SelectedItem, source[0]), "initial page retained past six-page limit");
+        KeyPress(panel, Key.Down);
+        Check(panel.History.SelectedIndex == 1 && panel.PreviewButton.IsEnabled &&
+          ReferenceEquals(panel.History.SelectedItem, source[1]), "first move actionable with a large list");
+      }
+      await Click(panel.PreviewButton);
+      await Until(() => panel.Preview.IsVisible, "large list preview");
+      changed();
+      await Click(panel.Back);
+      await ArrivalSettled();
+      Check(panel.History.SelectedIndex == 1 && panel.Refresh.IsVisible, "return from preview keeps position");
       const string term = "尾部%_命中";
       string prefix = new string('前', 550);
       await data.Execute(db =>

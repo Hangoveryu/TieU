@@ -90,10 +90,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     if (_released || IsVisible) return;
     // Realize presentational templates off-screen without creating a flash of an active window.
-    ApplyTemplate();
-    Measure(new Size(Width, Height));
-    Arrange(new Rect(0, 0, Width, Height));
-    UpdateLayout();
+    Root.ApplyTemplate();
+    Root.Measure(new Size(Width, Height));
+    Root.Arrange(new Rect(0, 0, Width, Height));
+    Root.UpdateLayout();
   }
 
   private void WindowReady(object sender, EventArgs e)

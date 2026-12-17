@@ -73,9 +73,10 @@ def snapshot():
     return files
 
 
-def named_objects_present():
+def named_objects_present(data):
+    suffix = hashlib.sha256(str(data).encode("utf-8")).hexdigest().upper()
     found = []
-    for method, name in [(win32event.OpenMutex, MUTEX), (win32event.OpenEvent, MUTEX + ".Show")]:
+    for method, name in [(win32event.OpenMutex, MUTEX), (win32event.OpenEvent, MUTEX + ".Show." + suffix)]:
         try:
             h = method(win32con.SYNCHRONIZE, False, name)
         except pywintypes.error as error:
@@ -157,7 +158,7 @@ def exercise(folder, mode):
     for key in ("TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME"):
         env[key] = str(temp)
     require(
-        named_objects_present() == (False, False),
+        named_objects_present(data) == (False, False),
         "An existing 2.0 instance would receive the activation",
     )
     quiet = mode == "autostart"
@@ -185,7 +186,7 @@ def exercise(folder, mode):
         time.sleep(2.5)
         running()
         require(
-            named_objects_present() == (True, True), "Application ownership could not be verified"
+            named_objects_present(data) == (True, True), "Application ownership could not be verified"
         )
         require(read(db, "PRAGMA application_id") == [(0x54494555,)], "Wrong database")
         require(read(db, "PRAGMA user_version") == [(2,)], "Wrong schema")
@@ -225,7 +226,7 @@ def exercise(folder, mode):
         )
         if quiet:
             require(not any(panel(pid)), "Capture showed the panel during autostart")
-            require(alive(handle) and named_objects_present() == (True, True), "Instance was lost")
+            require(alive(handle) and named_objects_present(data) == (True, True), "Instance was lost")
             signal = clock()
             _, second = station.start([exe], env)
             wait_for(lambda: any(panel(pid)))

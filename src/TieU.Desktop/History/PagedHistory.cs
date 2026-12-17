@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using TieU.Capture;
 using TieU.Desktop.Services;
 using TieU.Storage;
@@ -18,6 +19,8 @@ internal sealed class PagedHistory : IList, IDisposable
   private const int MaxPages = 6;
   private readonly Dictionary<int, ClipRow[]> _pages = new();
   private readonly LinkedList<int> _accessed = new();
+  private readonly LinkedList<int> _pending = new();
+  private bool _draining;
   private readonly Queue<ClipRow> _images = new();
   private readonly CancellationTokenSource _lifetime = new();
   private readonly StoreQueue _store;
@@ -63,7 +66,11 @@ internal sealed class PagedHistory : IList, IDisposable
       if (!_pages.TryGetValue(page, out var rows))
       {
         rows = Allocate(page);
-        if (!_lifetime.IsCancellationRequested) _ = LoadPageAsync(page, rows);
+        if (!_lifetime.IsCancellationRequested)
+        {
+          _pending.AddLast(page);
+          if (!_draining) _ = DrainAsync();
+        }
       }
       else if (_accessed.Last?.Value != page)
       {
@@ -82,10 +89,30 @@ internal sealed class PagedHistory : IList, IDisposable
     _accessed.AddLast(number);
     if (_accessed.Count > MaxPages)
     {
-      _pages.Remove(_accessed.First!.Value);
+      int expired = _accessed.First!.Value;
+      _pages.Remove(expired);
+      _pending.Remove(expired);
       _accessed.RemoveFirst();
     }
     return next;
+  }
+
+  private async Task DrainAsync()
+  {
+    // Measurement, automation and a moving scrollbar may request thousands of
+    // indexes within one dispatcher turn. Keep only live pages, newest first.
+    _draining = true;
+    try
+    {
+      await Dispatcher.Yield(DispatcherPriority.DataBind);
+      while (!_lifetime.IsCancellationRequested && _pending.Last is { } latest)
+      {
+        _pending.RemoveLast();
+        if (_pages.TryGetValue(latest.Value, out var rows))
+          await LoadPageAsync(latest.Value, rows);
+      }
+    }
+    finally { _draining = false; }
   }
 
   private async Task LoadPageAsync(int page, ClipRow[] rows)
@@ -150,6 +177,7 @@ internal sealed class PagedHistory : IList, IDisposable
     _images.Clear();
     _pages.Clear();
     _accessed.Clear();
+    _pending.Clear();
     PageReady = null;
   }
 

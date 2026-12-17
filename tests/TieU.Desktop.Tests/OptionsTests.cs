@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using TieU.Desktop.Services;
 
 namespace TieU.Desktop.Tests;
@@ -10,6 +11,13 @@ internal static partial class Program
   private static async Task OptionsTests(MainWindow panel, HistorySession session)
   {
     var settings = panel.Options;
+    var autostart = new AutoStart(false);
+    string command = "\"" + System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TieU.exe") + "\" --autostart";
+    Check(autostart.Owns(command, RegistryValueKind.String), "only our quoted REG_SZ");
+    Check(!autostart.Owns(command, RegistryValueKind.ExpandString) &&
+      !autostart.Owns(command.ToUpperInvariant(), RegistryValueKind.String) &&
+      !autostart.Owns(command + " ", RegistryValueKind.String) &&
+      !autostart.Owns(command.TrimStart('"'), RegistryValueKind.String), "preserve unrelated Run entries");
     var data = session.Data;
     var prefs = session.Preferences;
     await Click(panel.SettingsButton);

@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime;
 using System.Text;
+using TieU.Storage;
 
 namespace TieU.Desktop.Services;
 
@@ -19,22 +21,53 @@ internal sealed class AppFiles
     CheckDirectory(DataDirectory);
   }
 
-  public static AppFiles Discover()
+  public static (string Path, bool Portable) Locate()
   {
     string root = AppDomain.CurrentDomain.BaseDirectory;
-    bool portable = File.Exists(Path.Combine(root, "portable.flag"));
+    bool portable;
+    try
+    {
+      var flags = File.GetAttributes(Path.Combine(root, "portable.flag"));
+      if ((flags & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+        throw new InvalidDataException("便携标记无效");
+      portable = true;
+    }
+    catch (FileNotFoundException) { portable = false; }
     string data = portable ? Path.Combine(root, "Data") :
       Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TieU");
-    return new AppFiles(data, portable);
+    if (!Path.IsPathRooted(data)) throw new IOException("没有可用的本地目录");
+    return (Path.GetFullPath(data), portable);
   }
 
   private static void CheckDirectory(string path)
   {
-    if (path.StartsWith(@"\\", StringComparison.Ordinal) || !Path.IsPathRooted(path))
-      throw new IOException("仅支持本地目录");
+    // Validate every existing ancestor before creating or writing anything.
+    StoreFiles.LocalPath(Path.Combine(path, "history.sqlite3"));
     var info = Directory.CreateDirectory(path);
     if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
       throw new IOException("不支持链接目录");
+  }
+
+  internal void PrepareRuntime()
+  {
+    // The CLR records method identifiers for JIT on later launches. No user history
+    // is passed to it. If the cache cannot be trusted, startup still works without it.
+    if (Environment.ProcessorCount < 2) return;
+    try
+    {
+      string directory = Path.Combine(DataDirectory, "Runtime");
+      string name = "desktop-" + typeof(AppFiles).Module.ModuleVersionId.ToString("N") + ".profile";
+      CheckDirectory(directory);
+      string file = Path.Combine(directory, name);
+      if (StoreFiles.Inspect(file, true))
+      {
+        using var profile = StoreFiles.ReadFile(file);
+        if (profile.Length is < 16 or > 1048576) return;
+      }
+      ProfileOptimization.SetProfileRoot(directory);
+      ProfileOptimization.StartProfile(name);
+    }
+    catch (Exception) { /* Optional optimization. No retry and no launch error. */ }
   }
 
   public string BackupPath(string label)

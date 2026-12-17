@@ -246,7 +246,7 @@
                      ItemContainerStyle="{StaticResource Entry}" ItemTemplate="{StaticResource Clip}"
                      ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True"
-                     VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                     VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
                      VirtualizingPanel.CacheLength="0.5" SelectionChanged="SelectionChanged"
                      ScrollViewer.ScrollChanged="HistoryScrolled"
                      AutomationProperties.Name="剪贴板历史" />

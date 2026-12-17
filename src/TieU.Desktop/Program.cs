@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using TieU.Desktop.Services;
@@ -9,7 +11,14 @@ namespace TieU.Desktop;
 internal static class Program
 {
   internal const string InstanceName = @"Local\TieU.Desktop.2";
-  private const string SignalName = InstanceName + ".Show";
+  // One capture owner per Windows session. A request for a different portable profile
+  // must never expose the running installation's history or start a second listener.
+  internal static string SignalName(string directory)
+  {
+    using var hash = SHA256.Create();
+    byte[] digest = hash.ComputeHash(Encoding.UTF8.GetBytes(directory));
+    return InstanceName + ".Show." + BitConverter.ToString(digest).Replace("-", "");
+  }
 
   [DllImport("kernel32.dll")] private static extern bool SetDefaultDllDirectories(uint flags);
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -24,6 +33,8 @@ internal static class Program
     {
       SetDefaultDllDirectories(0x800 | 0x200 | 0x400);
       SetCurrentProcessExplicitAppUserModelID("TieU.Desktop.2");
+      var location = AppFiles.Locate();
+      string signalName = SignalName(location.Path);
       using var mutex = new Mutex(true, InstanceName, out bool first);
       if (!first)
       {
@@ -32,23 +43,26 @@ internal static class Program
           // An installer may temporarily hold the same mutex. Never start a second listener.
           for (int i = 0; i < 10; i++)
           {
-            if (EventWaitHandle.TryOpenExisting(SignalName, out var existing))
+            if (EventWaitHandle.TryOpenExisting(signalName, out var existing))
             {
               using (existing) existing.Set();
-              break;
+              return 0;
             }
             Thread.Sleep(45);
           }
+          MessageBox.Show("另一份贴友或安装程序正在运行。请先从托盘退出贴友，或等安装结束后再试。",
+            "贴友", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         return 0;
       }
       try
       {
-        using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName);
-        files = AppFiles.Discover();
-        var app = new App();
-        app.InitializeComponent();
-        return app.RunDesktop(files, quiet, signal);
+        using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, signalName);
+        files = new AppFiles(location.Path, location.Portable);
+        files.PrepareRuntime();
+        using var data = new StoreQueue(files.Database);
+        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        return app.RunDesktop(files, quiet, signal, data);
       }
       finally { mutex.ReleaseMutex(); }
     }

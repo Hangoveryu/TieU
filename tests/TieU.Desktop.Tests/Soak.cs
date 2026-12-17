@@ -21,8 +21,9 @@ internal static partial class Program
   {
     var files = new AppFiles(Folder, true);
     using var activation = new EventWaitHandle(false, EventResetMode.AutoReset);
-    var app = new App();
-    app.InitializeComponent();
+    files.PrepareRuntime();
+    using var data = new StoreQueue(files.Database);
+    var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
     app.DispatcherUnhandledException += (_, e) =>
     {
       Log.WriteLine("WPF: " + e.Exception);
@@ -46,7 +47,7 @@ internal static partial class Program
       }
       catch (Exception ex) { Log.WriteLine(ex); app.Shutdown(1); }
     }));
-    return app.RunDesktop(files, false, activation);
+    return app.RunDesktop(files, false, activation, data);
   }
 
   private static async Task Exercise(MainWindow panel, int minutes)

@@ -27,7 +27,7 @@ internal sealed class AutoStart
       using var key = Registry.CurrentUser.OpenSubKey(Run);
       object? entry = key?.GetValue(Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
       if (entry == null) return StartupState.Off;
-      if (!string.Equals(entry as string, _command, StringComparison.OrdinalIgnoreCase))
+      if (!Owns(entry, key!.GetValueKind(Name)))
         return StartupState.ManagedElsewhere;
       using var approved = Registry.CurrentUser.OpenSubKey(Approval);
       return approved?.GetValue(Name) is byte[] state && state.Length > 0 && (state[0] == 3 || state[0] == 7)
@@ -41,10 +41,13 @@ internal sealed class AutoStart
     if (_portable) return StartupState.Unavailable;
     using var key = Registry.CurrentUser.CreateSubKey(Run, true);
     object? entry = key.GetValue(Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-    if (entry != null && !string.Equals(entry as string, _command, StringComparison.OrdinalIgnoreCase))
+    if (entry != null && !Owns(entry, key.GetValueKind(Name)))
       return StartupState.ManagedElsewhere;
     if (enabled) key.SetValue(Name, _command, RegistryValueKind.String);
     else if (entry != null) key.DeleteValue(Name, false);
     return Read();
   }
+
+  internal bool Owns(object entry, RegistryValueKind kind) =>
+    kind == RegistryValueKind.String && string.Equals(entry as string, _command, StringComparison.Ordinal);
 }

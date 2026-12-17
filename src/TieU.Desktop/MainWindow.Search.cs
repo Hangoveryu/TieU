@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using TieU.Desktop.History;
 using TieU.Storage;
@@ -125,6 +126,9 @@ public partial class MainWindow
       var previous = _rows;
       _rows = rows;
       rows.PageReady += UpdateCommands;
+      // WPF's Selector tries to locate the old selection in the replacement list
+      // by visiting every index. ID stability comes from our snapshot, not a scan.
+      History.SelectedIndex = -1;
       History.ItemsSource = rows;
       previous?.Dispose();
       Stats.Text = Filtered ? $"找到 {rows.Count:N0} 条" : $"{rows.Count:N0} 条";
@@ -208,10 +212,20 @@ public partial class MainWindow
     if (interacted) _interacted = true;
     int next = Math.Max(0, Math.Min(_rows.Count - 1, index));
     History.SelectedIndex = next;
-    if (next == 0 && History.Template.FindName("PART_ScrollViewer", History) is ScrollViewer scroll)
-      scroll.ScrollToTop();
+    if (next == 0) HistoryViewer(History)?.ScrollToTop();
     History.ScrollIntoView(_rows[next]);
     UpdateCommands();
+  }
+
+  private static ScrollViewer? HistoryViewer(DependencyObject root)
+  {
+    for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+    {
+      var child = VisualTreeHelper.GetChild(root, i);
+      if (child is ScrollViewer viewer) return viewer;
+      if (HistoryViewer(child) is ScrollViewer nested) return nested;
+    }
+    return null;
   }
 
   private async void ShowFilters(object sender, RoutedEventArgs e)
