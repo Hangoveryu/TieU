@@ -1,0 +1,1424 @@
+{
+  "product": "TieU 2.0 Release x64 portable",
+  "startedAt": "2026-12-17T03:40:35.545640+00:00",
+  "sha256": {
+    "Microsoft.Data.Sqlite.dll": "be1a52bab5dfeed1111f753e89bbba0e369325b366d2218f08f4344c21059cf8",
+    "SQLitePCLRaw.core.dll": "4eb1f407f1a8ef795853c95af73edfb9aa7777e8c11aafe04612691337ccea08",
+    "SQLitePCLRaw.provider.sqlite3.dll": "99743521ae8a9f26de4fcd7756d2ab3c6283fe02ab59d8bb521c97db6d54c8de",
+    "System.Buffers.dll": "2d78d770c9cb997199154ae8c018b9f1d1efbc86729f7264dde6dbad2a12cac3",
+    "System.Memory.dll": "d5e8e4866f9cfa66f7765660f84b210198893e55335487afe5ebda342c0e913d",
+    "System.Numerics.Vectors.dll": "20c2fa81b8c70d651099d762954f285fd4f942e63b2d7217c145dab8d4b2f4c9",
+    "System.Runtime.CompilerServices.Unsafe.dll": "08cbd7278b66f1e68425a82d4b97181a4130d93e3dd91831407aba7212ccdacf",
+    "TieU.Capture.dll": "ef77b2b0b36445347debcc7b15ef9c19fb86a9e1062cff5762ccd4023d2bb6fb",
+    "TieU.Capture.pdb": "f8c6369c3af9309c04fef0e0d0c21cd5c4fea836b186eb7348cbceae74fb9a59",
+    "TieU.Input.dll": "e083440b26dddd8d731657f6f7d7d7ab7817173ee2cf419b282c77944632d61e",
+    "TieU.Input.pdb": "22bca0fe85530d2cf60917bd7c078f106c0accfa9dde1e088cf2f8d534421174",
+    "TieU.Storage.dll": "107e0a2650a451c187b15e12bdd5e7da9e66500e74cb58b48c2c9e3d7fd63e42",
+    "TieU.Storage.dll.config": "ba8489ac38b0749873d0c2e91b33bf054f2e7da0ffd5b8191122fe21a402448d",
+    "TieU.Storage.pdb": "392807b641d28ffc8245a380ef9e05793911253c0b53aa8eb33608d0df8979a9",
+    "TieU.exe": "c337e6cf20c135e7fe71b74017d37a757903255494aa41b4e95ba365a2d8b705",
+    "TieU.exe.config": "1f0b1f05d7d4d153bf49cde32eb13114f64903582c68e90fdce11758fecfdf93",
+    "TieU.pdb": "c1cb894aa989321c470dd5433c8399e14b1fe877f0e1efa96592a0daa6bddb05",
+    "sqlite3.dll": "1f6993a4eb45403b6bf7145a1f08193634aea21b69b84ee8ce5ce2861e7ac94d"
+  },
+  "samples": [
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 101.648,
+          "privateMiB": 75.812,
+          "cpuSeconds": 3.625,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376262,
+          "reads": 2475,
+          "mainWorkingSetMiB": 101.648,
+          "mainPrivateMiB": 75.812,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 101.648,
+          "privateMiB": 75.812,
+          "cpuSeconds": 3.625,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376262,
+          "reads": 2475,
+          "mainWorkingSetMiB": 101.648,
+          "mainPrivateMiB": 75.812,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0064,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        57.16,
+        9.65,
+        10.43
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 103.191,
+          "privateMiB": 76.984,
+          "cpuSeconds": 3.859375,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4400838,
+          "reads": 2481,
+          "mainWorkingSetMiB": 103.191,
+          "mainPrivateMiB": 76.984,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 103.387,
+          "privateMiB": 77.199,
+          "cpuSeconds": 3.875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4400838,
+          "reads": 2481,
+          "mainWorkingSetMiB": 103.387,
+          "mainPrivateMiB": 77.199,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0058,
+        "delta": {
+          "cpuSeconds": 0.015625,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.312
+      },
+      "imageObservedMs": 82.75,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 111.641,
+          "privateMiB": 85.375,
+          "cpuSeconds": 3.96875,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409030,
+          "reads": 2483,
+          "mainWorkingSetMiB": 111.641,
+          "mainPrivateMiB": 85.375,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 111.961,
+          "privateMiB": 85.652,
+          "cpuSeconds": 3.96875,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409030,
+          "reads": 2483,
+          "mainWorkingSetMiB": 111.961,
+          "mainPrivateMiB": 85.652,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 108.352,
+        "privateMiB": 82.141,
+        "cpuSeconds": 4.15625,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4409030,
+        "reads": 2483,
+        "mainWorkingSetMiB": 108.352,
+        "mainPrivateMiB": 82.141,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1242.35,
+      "panelHwndMs": 2703.31,
+      "visibleHwndMs": 3336.26,
+      "visibleAfterStartup": true,
+      "mode": "normal",
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 101.391,
+          "privateMiB": 76.867,
+          "cpuSeconds": 3.90625,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376418,
+          "reads": 2478,
+          "mainWorkingSetMiB": 101.391,
+          "mainPrivateMiB": 76.867,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 101.391,
+          "privateMiB": 76.867,
+          "cpuSeconds": 3.90625,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376418,
+          "reads": 2478,
+          "mainWorkingSetMiB": 101.391,
+          "mainPrivateMiB": 76.867,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        45.13,
+        9.26,
+        10.14
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 103.102,
+          "privateMiB": 78.477,
+          "cpuSeconds": 4.140625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4400994,
+          "reads": 2484,
+          "mainWorkingSetMiB": 103.102,
+          "mainPrivateMiB": 78.477,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 103.289,
+          "privateMiB": 78.629,
+          "cpuSeconds": 4.15625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4400994,
+          "reads": 2484,
+          "mainWorkingSetMiB": 103.289,
+          "mainPrivateMiB": 78.629,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0076,
+        "delta": {
+          "cpuSeconds": 0.015625,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.312
+      },
+      "imageObservedMs": 85.5,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 111.539,
+          "privateMiB": 86.887,
+          "cpuSeconds": 4.25,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409186,
+          "reads": 2486,
+          "mainWorkingSetMiB": 111.539,
+          "mainPrivateMiB": 86.887,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 111.859,
+          "privateMiB": 87.164,
+          "cpuSeconds": 4.25,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409186,
+          "reads": 2486,
+          "mainWorkingSetMiB": 111.859,
+          "mainPrivateMiB": 87.164,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0063,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 108.996,
+        "privateMiB": 83.98,
+        "cpuSeconds": 4.46875,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4409186,
+        "reads": 2486,
+        "mainWorkingSetMiB": 108.996,
+        "mainPrivateMiB": 83.98,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1297.36,
+      "panelHwndMs": 2841.22,
+      "visibleHwndMs": 3497.16,
+      "visibleAfterStartup": true,
+      "mode": "normal",
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 101.508,
+          "privateMiB": 76.223,
+          "cpuSeconds": 3.84375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376574,
+          "reads": 2481,
+          "mainWorkingSetMiB": 101.508,
+          "mainPrivateMiB": 76.223,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 101.508,
+          "privateMiB": 76.223,
+          "cpuSeconds": 3.859375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376574,
+          "reads": 2481,
+          "mainWorkingSetMiB": 101.508,
+          "mainPrivateMiB": 76.223,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0064,
+        "delta": {
+          "cpuSeconds": 0.015625,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.39
+      },
+      "textObservedMs": [
+        48.4,
+        10.57,
+        9.35
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 102.945,
+          "privateMiB": 77.539,
+          "cpuSeconds": 4.1875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401150,
+          "reads": 2487,
+          "mainWorkingSetMiB": 102.945,
+          "mainPrivateMiB": 77.539,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 103.133,
+          "privateMiB": 77.754,
+          "cpuSeconds": 4.1875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401150,
+          "reads": 2487,
+          "mainWorkingSetMiB": 103.133,
+          "mainPrivateMiB": 77.754,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0118,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 127.93,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 111.395,
+          "privateMiB": 85.918,
+          "cpuSeconds": 4.34375,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409342,
+          "reads": 2489,
+          "mainWorkingSetMiB": 111.395,
+          "mainPrivateMiB": 85.918,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 111.707,
+          "privateMiB": 86.199,
+          "cpuSeconds": 4.34375,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409342,
+          "reads": 2489,
+          "mainWorkingSetMiB": 111.707,
+          "mainPrivateMiB": 86.199,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0082,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 108.312,
+        "privateMiB": 82.438,
+        "cpuSeconds": 4.578125,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4409342,
+        "reads": 2489,
+        "mainWorkingSetMiB": 108.312,
+        "mainPrivateMiB": 82.438,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1305.52,
+      "panelHwndMs": 2854.43,
+      "visibleHwndMs": 3494.48,
+      "visibleAfterStartup": true,
+      "mode": "normal",
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 101.34,
+          "privateMiB": 76.895,
+          "cpuSeconds": 3.921875,
+          "writeBytes": 60292,
+          "writes": 37,
+          "readBytes": 4376730,
+          "reads": 2484,
+          "mainWorkingSetMiB": 101.34,
+          "mainPrivateMiB": 76.895,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 101.34,
+          "privateMiB": 76.895,
+          "cpuSeconds": 3.921875,
+          "writeBytes": 60292,
+          "writes": 37,
+          "readBytes": 4376730,
+          "reads": 2484,
+          "mainWorkingSetMiB": 101.34,
+          "mainPrivateMiB": 76.895,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        46.76,
+        9.22,
+        9.29
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 103.172,
+          "privateMiB": 78.641,
+          "cpuSeconds": 4.09375,
+          "writeBytes": 134484,
+          "writes": 74,
+          "readBytes": 4401306,
+          "reads": 2490,
+          "mainWorkingSetMiB": 103.172,
+          "mainPrivateMiB": 78.641,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 103.359,
+          "privateMiB": 78.793,
+          "cpuSeconds": 4.09375,
+          "writeBytes": 134484,
+          "writes": 74,
+          "readBytes": 4401306,
+          "reads": 2490,
+          "mainWorkingSetMiB": 103.359,
+          "mainPrivateMiB": 78.793,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0061,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 83.03,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 111.605,
+          "privateMiB": 86.969,
+          "cpuSeconds": 4.171875,
+          "writeBytes": 171564,
+          "writes": 92,
+          "readBytes": 4409498,
+          "reads": 2492,
+          "mainWorkingSetMiB": 111.605,
+          "mainPrivateMiB": 86.969,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 111.918,
+          "privateMiB": 87.246,
+          "cpuSeconds": 4.171875,
+          "writeBytes": 171564,
+          "writes": 92,
+          "readBytes": 4409498,
+          "reads": 2492,
+          "mainWorkingSetMiB": 111.918,
+          "mainPrivateMiB": 87.246,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0062,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 107.852,
+        "privateMiB": 82.863,
+        "cpuSeconds": 4.375,
+        "writeBytes": 583564,
+        "writes": 292,
+        "readBytes": 4409498,
+        "reads": 2492,
+        "mainWorkingSetMiB": 107.852,
+        "mainPrivateMiB": 82.863,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1312.99,
+      "panelHwndMs": 2877.81,
+      "visibleHwndMs": 3513.12,
+      "visibleAfterStartup": true,
+      "mode": "normal",
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 101.125,
+          "privateMiB": 75.469,
+          "cpuSeconds": 3.84375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376886,
+          "reads": 2487,
+          "mainWorkingSetMiB": 101.125,
+          "mainPrivateMiB": 75.469,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 101.125,
+          "privateMiB": 75.469,
+          "cpuSeconds": 3.84375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4376886,
+          "reads": 2487,
+          "mainWorkingSetMiB": 101.125,
+          "mainPrivateMiB": 75.469,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0058,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        44.38,
+        2.88,
+        9.51
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 102.555,
+          "privateMiB": 76.793,
+          "cpuSeconds": 4.0625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401462,
+          "reads": 2493,
+          "mainWorkingSetMiB": 102.555,
+          "mainPrivateMiB": 76.793,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 102.742,
+          "privateMiB": 77.008,
+          "cpuSeconds": 4.0625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401462,
+          "reads": 2493,
+          "mainWorkingSetMiB": 102.742,
+          "mainPrivateMiB": 77.008,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0064,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 75.31,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 110.984,
+          "privateMiB": 85.141,
+          "cpuSeconds": 4.140625,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409654,
+          "reads": 2495,
+          "mainWorkingSetMiB": 110.984,
+          "mainPrivateMiB": 85.141,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 111.305,
+          "privateMiB": 85.418,
+          "cpuSeconds": 4.140625,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409654,
+          "reads": 2495,
+          "mainWorkingSetMiB": 111.305,
+          "mainPrivateMiB": 85.418,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 108.754,
+        "privateMiB": 82.609,
+        "cpuSeconds": 4.359375,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4409654,
+        "reads": 2495,
+        "mainWorkingSetMiB": 108.754,
+        "mainPrivateMiB": 82.609,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1343.03,
+      "panelHwndMs": 2829.44,
+      "visibleHwndMs": 3460.91,
+      "visibleAfterStartup": true,
+      "mode": "normal",
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    }
+  ],
+  "autostart": [
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 95.23,
+          "privateMiB": 67.176,
+          "cpuSeconds": 3.140625,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377042,
+          "reads": 2490,
+          "mainWorkingSetMiB": 95.23,
+          "mainPrivateMiB": 67.176,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 95.23,
+          "privateMiB": 67.16,
+          "cpuSeconds": 3.140625,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377042,
+          "reads": 2490,
+          "mainWorkingSetMiB": 95.23,
+          "mainPrivateMiB": 67.16,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        54.8,
+        11.06,
+        2.91
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 96.219,
+          "privateMiB": 67.504,
+          "cpuSeconds": 3.21875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401618,
+          "reads": 2496,
+          "mainWorkingSetMiB": 96.219,
+          "mainPrivateMiB": 67.504,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 96.203,
+          "privateMiB": 67.469,
+          "cpuSeconds": 3.21875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401618,
+          "reads": 2496,
+          "mainWorkingSetMiB": 96.203,
+          "mainPrivateMiB": 67.469,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0061,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 83.72,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 103.008,
+          "privateMiB": 74.031,
+          "cpuSeconds": 3.28125,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409810,
+          "reads": 2498,
+          "mainWorkingSetMiB": 103.008,
+          "mainPrivateMiB": 74.031,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 102.992,
+          "privateMiB": 73.996,
+          "cpuSeconds": 3.28125,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409810,
+          "reads": 2498,
+          "mainWorkingSetMiB": 102.992,
+          "mainPrivateMiB": 73.996,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 101.508,
+        "privateMiB": 72.512,
+        "cpuSeconds": 3.296875,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4409810,
+        "reads": 2498,
+        "mainWorkingSetMiB": 101.508,
+        "mainPrivateMiB": 72.512,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1449.85,
+      "panelHwndMs": null,
+      "visibleHwndMs": null,
+      "visibleAfterStartup": false,
+      "mode": "autostart",
+      "secondLaunchToVisibleMs": 580.03,
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 95.629,
+          "privateMiB": 67.672,
+          "cpuSeconds": 2.984375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377198,
+          "reads": 2493,
+          "mainWorkingSetMiB": 95.629,
+          "mainPrivateMiB": 67.672,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 95.629,
+          "privateMiB": 67.543,
+          "cpuSeconds": 2.984375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377198,
+          "reads": 2493,
+          "mainWorkingSetMiB": 95.629,
+          "mainPrivateMiB": 67.543,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0058,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        55.29,
+        9.89,
+        9.14
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 96.59,
+          "privateMiB": 67.887,
+          "cpuSeconds": 3.0625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401774,
+          "reads": 2499,
+          "mainWorkingSetMiB": 96.59,
+          "mainPrivateMiB": 67.887,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 96.574,
+          "privateMiB": 67.848,
+          "cpuSeconds": 3.0625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401774,
+          "reads": 2499,
+          "mainWorkingSetMiB": 96.574,
+          "mainPrivateMiB": 67.848,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 86.78,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 103.316,
+          "privateMiB": 74.398,
+          "cpuSeconds": 3.125,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409966,
+          "reads": 2501,
+          "mainWorkingSetMiB": 103.316,
+          "mainPrivateMiB": 74.398,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 103.301,
+          "privateMiB": 74.359,
+          "cpuSeconds": 3.125,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4409966,
+          "reads": 2501,
+          "mainWorkingSetMiB": 103.301,
+          "mainPrivateMiB": 74.359,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0062,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 101.816,
+        "privateMiB": 72.875,
+        "cpuSeconds": 3.140625,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4409966,
+        "reads": 2501,
+        "mainWorkingSetMiB": 101.816,
+        "mainPrivateMiB": 72.875,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1320.09,
+      "panelHwndMs": null,
+      "visibleHwndMs": null,
+      "visibleAfterStartup": false,
+      "mode": "autostart",
+      "secondLaunchToVisibleMs": 573.25,
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 95.215,
+          "privateMiB": 67.18,
+          "cpuSeconds": 3.0,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377354,
+          "reads": 2496,
+          "mainWorkingSetMiB": 95.215,
+          "mainPrivateMiB": 67.18,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 95.215,
+          "privateMiB": 67.117,
+          "cpuSeconds": 3.0,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377354,
+          "reads": 2496,
+          "mainWorkingSetMiB": 95.215,
+          "mainPrivateMiB": 67.117,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0062,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        54.4,
+        9.37,
+        9.48
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 96.25,
+          "privateMiB": 67.465,
+          "cpuSeconds": 3.046875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401930,
+          "reads": 2502,
+          "mainWorkingSetMiB": 96.25,
+          "mainPrivateMiB": 67.465,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 96.234,
+          "privateMiB": 67.426,
+          "cpuSeconds": 3.046875,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4401930,
+          "reads": 2502,
+          "mainWorkingSetMiB": 96.234,
+          "mainPrivateMiB": 67.426,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.006,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 77.6,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 102.988,
+          "privateMiB": 74.406,
+          "cpuSeconds": 3.109375,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4410122,
+          "reads": 2504,
+          "mainWorkingSetMiB": 102.988,
+          "mainPrivateMiB": 74.406,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 102.973,
+          "privateMiB": 74.367,
+          "cpuSeconds": 3.109375,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4410122,
+          "reads": 2504,
+          "mainWorkingSetMiB": 102.973,
+          "mainPrivateMiB": 74.367,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0092,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 101.492,
+        "privateMiB": 72.887,
+        "cpuSeconds": 3.125,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4410122,
+        "reads": 2504,
+        "mainWorkingSetMiB": 101.492,
+        "mainPrivateMiB": 72.887,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1337.3,
+      "panelHwndMs": null,
+      "visibleHwndMs": null,
+      "visibleAfterStartup": false,
+      "mode": "autostart",
+      "secondLaunchToVisibleMs": 743.63,
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 95.059,
+          "privateMiB": 66.848,
+          "cpuSeconds": 3.09375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377510,
+          "reads": 2499,
+          "mainWorkingSetMiB": 95.059,
+          "mainPrivateMiB": 66.848,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 95.062,
+          "privateMiB": 66.848,
+          "cpuSeconds": 3.09375,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377510,
+          "reads": 2499,
+          "mainWorkingSetMiB": 95.062,
+          "mainPrivateMiB": 66.848,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0072,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        67.45,
+        8.65,
+        3.29
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 96.02,
+          "privateMiB": 67.191,
+          "cpuSeconds": 3.15625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4402086,
+          "reads": 2505,
+          "mainWorkingSetMiB": 96.02,
+          "mainPrivateMiB": 67.191,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 96.004,
+          "privateMiB": 67.156,
+          "cpuSeconds": 3.15625,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4402086,
+          "reads": 2505,
+          "mainWorkingSetMiB": 96.004,
+          "mainPrivateMiB": 67.156,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0058,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 87.16,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 102.75,
+          "privateMiB": 74.133,
+          "cpuSeconds": 3.21875,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4410278,
+          "reads": 2507,
+          "mainWorkingSetMiB": 102.75,
+          "mainPrivateMiB": 74.133,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 102.734,
+          "privateMiB": 74.098,
+          "cpuSeconds": 3.21875,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4410278,
+          "reads": 2507,
+          "mainWorkingSetMiB": 102.734,
+          "mainPrivateMiB": 74.098,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0072,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 101.25,
+        "privateMiB": 72.613,
+        "cpuSeconds": 3.234375,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4410278,
+        "reads": 2507,
+        "mainWorkingSetMiB": 101.25,
+        "mainPrivateMiB": 72.613,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1384.83,
+      "panelHwndMs": null,
+      "visibleHwndMs": null,
+      "visibleAfterStartup": false,
+      "mode": "autostart",
+      "secondLaunchToVisibleMs": 580.61,
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    },
+    {
+      "emptyIdle": {
+        "before": {
+          "workingSetMiB": 95.27,
+          "privateMiB": 67.293,
+          "cpuSeconds": 3.078125,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377878,
+          "reads": 2505,
+          "mainWorkingSetMiB": 95.27,
+          "mainPrivateMiB": 67.293,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 95.27,
+          "privateMiB": 67.242,
+          "cpuSeconds": 3.078125,
+          "writeBytes": 60293,
+          "writes": 37,
+          "readBytes": 4377878,
+          "reads": 2505,
+          "mainWorkingSetMiB": 95.27,
+          "mainPrivateMiB": 67.242,
+          "processes": 1
+        },
+        "elapsedSeconds": 4.0063,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "textObservedMs": [
+        54.81,
+        10.13,
+        10.87
+      ],
+      "whitespacePreserved": true,
+      "repeatRefreshed": true,
+      "textIdle": {
+        "before": {
+          "workingSetMiB": 96.281,
+          "privateMiB": 67.578,
+          "cpuSeconds": 3.109375,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4402454,
+          "reads": 2511,
+          "mainWorkingSetMiB": 96.281,
+          "mainPrivateMiB": 67.578,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 96.266,
+          "privateMiB": 67.543,
+          "cpuSeconds": 3.109375,
+          "writeBytes": 134485,
+          "writes": 74,
+          "readBytes": 4402454,
+          "reads": 2511,
+          "mainWorkingSetMiB": 96.266,
+          "mainPrivateMiB": 67.543,
+          "processes": 1
+        },
+        "elapsedSeconds": 5.0075,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "imageObservedMs": 87.13,
+      "imageIdle": {
+        "before": {
+          "workingSetMiB": 103.324,
+          "privateMiB": 74.52,
+          "cpuSeconds": 3.171875,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4410646,
+          "reads": 2513,
+          "mainWorkingSetMiB": 103.324,
+          "mainPrivateMiB": 74.52,
+          "processes": 1
+        },
+        "after": {
+          "workingSetMiB": 103.309,
+          "privateMiB": 74.484,
+          "cpuSeconds": 3.171875,
+          "writeBytes": 171565,
+          "writes": 92,
+          "readBytes": 4410646,
+          "reads": 2513,
+          "mainWorkingSetMiB": 103.309,
+          "mainPrivateMiB": 74.484,
+          "processes": 1
+        },
+        "elapsedSeconds": 8.0064,
+        "delta": {
+          "cpuSeconds": 0.0,
+          "writeBytes": 0,
+          "writes": 0,
+          "readBytes": 0,
+          "reads": 0
+        },
+        "oneCorePercent": 0.0
+      },
+      "observedBurstOf20": 20,
+      "afterBurst": {
+        "workingSetMiB": 101.824,
+        "privateMiB": 72.996,
+        "cpuSeconds": 3.171875,
+        "writeBytes": 583565,
+        "writes": 292,
+        "readBytes": 4410646,
+        "reads": 2513,
+        "mainWorkingSetMiB": 101.824,
+        "mainPrivateMiB": 72.996,
+        "processes": 1
+      },
+      "burstInOrder": true,
+      "exactWhitespace": true,
+      "dbCreatedMs": 1329.52,
+      "panelHwndMs": null,
+      "visibleHwndMs": null,
+      "visibleAfterStartup": false,
+      "mode": "autostart",
+      "secondLaunchToVisibleMs": 629.28,
+      "profileBytes": 597000,
+      "portable": true,
+      "statusCodes": [],
+      "interactiveClipboardSequenceUnchanged": true
+    }
+  ],
+  "finishedAt": "2026-12-17T03:45:21.915392+00:00"
+}
