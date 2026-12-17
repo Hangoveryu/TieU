@@ -120,8 +120,10 @@ def run_private():
             put(img=flags.CF_DIB)
         elif name in ["png", "after"]:
             put(img=png)
-        elif name == "hold":
+        elif name in ("hold", "cancel_hold", "timeout_hold"):
             cb.OpenClipboard(sender)
+        elif name in ("cancel_release", "timeout_release"):
+            cb.CloseClipboard()
         elif name == "race":
             cb.EmptyClipboard()
             cb.SetClipboardData(excluded, bytes(4))

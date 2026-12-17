@@ -22,6 +22,10 @@ public partial class MainWindow
   private long _selectedAtPress;
   private Point _positionAtPress;
   private bool _editing;
+  private ClipboardRequest? _submission;
+  private bool _restoringFocus;
+
+  internal void CancelSubmission() => _submission?.Cancel();
 
   private static bool ButtonAncestor(DependencyObject? child)
   {
@@ -291,31 +295,37 @@ public partial class MainWindow
   internal async Task CommitAsync(long id, bool copyOnly = false, string? temporary = null)
   {
     if (_released || _sending || _editing || _loading || !IsVisible || _session.Busy) return;
-    _sending = true;
+    using var request = new ClipboardRequest(1500);
+    _submission = request;
     int generation = _generation;
-    bool current() => generation == _generation && IsVisible && !_released;
+    bool sameWindow() => generation == _generation && IsVisible && !_released;
+    bool current() => request.Active && sameWindow() && !_session.Busy;
     var target = copyOnly || !CanPaste ? null : _target;
+    PasteOutcome? result = null;
     UpdateCommands();
     try
     {
       uint before = ClipboardWriter.CurrentSequence;
-      ClipItem? clip = temporary == null ? await _session.Data.Run(db => db.Get(id)) : null;
+      ClipItem? clip = temporary == null ? await _session.Data.Run(db => db.Get(id), request.Token) : null;
       if (!current()) return;
       if (ClipboardWriter.CurrentSequence != before) { Notify("剪贴板已有新内容，本次已取消"); return; }
       string? text = temporary ?? clip?.Text;
       uint sequence;
       if (text != null)
-        sequence = await ClipboardWriter.WriteTextAsync(_hwnd, text, current, before);
+        sequence = await ClipboardWriter.WriteTextAsync(_hwnd, text, current, before, request);
       else if (clip?.Png != null)
-        sequence = await ClipboardWriter.WriteImageAsync(_hwnd, clip.Png, current, before);
+        sequence = await ClipboardWriter.WriteImageAsync(_hwnd, clip.Png, current, before, request);
       else { Notify("记录已不存在"); return; }
       if (!current()) return;
       if (sequence == 0) { Notify("剪贴板有变化或响应太慢，已取消回贴"); return; }
-      PasteOutcome? result = null;
       // WM_PASTE may return normally on a plain EDIT that cannot consume an image.
       bool textOnly = target?.TextOnly == true && text == null;
       if (target != null && !textOnly)
-        result = await _session.Focus.TryPasteAsync(target, sequence, current);
+      {
+        _restoringFocus = true;
+        try { result = await _session.Focus.TryPasteAsync(target, sequence, current); }
+        finally { _restoringFocus = false; }
+      }
       if (!current()) return;
       if (result == PasteOutcome.Sent && !_fixed) { Conceal(); return; }
       if (Preview.IsVisible && !copyOnly && result == PasteOutcome.Sent)
@@ -335,12 +345,20 @@ public partial class MainWindow
         _ => "无法确认原输入框，已改为仅复制"
       });
     }
-    catch (Exception error) { Fail("clipboard.commit", error, "无法写入剪贴板，请重试"); }
+    catch (OperationCanceledException) when (!request.Active) { }
+    catch (Exception error)
+    {
+      if (current()) Fail("clipboard.commit", error, "无法写入剪贴板，请重试");
+      else _session.Files.Log("clipboard.cancelled", error);
+    }
     finally
     {
-      _sending = false;
+      _submission = null;
       UpdateCommands();
-      if (IsVisible && !IsActive && !_fixed && current()) Conceal();
+      if (sameWindow() && request.Expired)
+        Notify(result is PasteOutcome.Sent or PasteOutcome.Unconfirmed
+          ? "处理较慢，请先核对原输入框" : "处理超时，已停止回贴，请检查剪贴板");
+      if (sameWindow() && !IsActive && !_fixed) Conceal();
     }
   }
 }

@@ -26,6 +26,7 @@ public partial class MainWindow
     {
       e.Handled = true;
       _quickId = 0;
+      CancelSubmission();
       if (!InHistory) ReturnToList();
       else if (_chosen.Count > 0) CancelBatch();
       else if (Filtered) ResetConditions();

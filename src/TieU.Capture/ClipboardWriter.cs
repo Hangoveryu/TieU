@@ -21,16 +21,18 @@ public static class ClipboardWriter
 
   public static async Task<IntPtr> GetOwnerAsync() => (await Host.Value).Handle;
 
-  public static Task<uint> WriteTextAsync(IntPtr owner, string value, Func<bool> current, uint? expectedSequence = null)
+  public static Task<uint> WriteTextAsync(IntPtr owner, string value, Func<bool> current,
+    uint? expectedSequence = null, ClipboardRequest? request = null)
   {
     if (string.IsNullOrEmpty(value) || value.Length > ClipboardMonitor.MaxTextLength || value.IndexOf('\0') >= 0)
       throw new ArgumentException("文本为空或超出限制");
-    return WriteAsync(owner, current, expectedSequence, blocks =>
+    return WriteAsync(owner, current, expectedSequence, request, blocks =>
       blocks.Add(new Block(UnicodeText, new UnicodeEncoding(false, false, true).GetBytes(value + '\0'))));
   }
 
-  public static Task<uint> WriteImageAsync(IntPtr owner, byte[] bytes, Func<bool> current, uint? expectedSequence = null) =>
-    WriteAsync(owner, current, expectedSequence, blocks =>
+  public static Task<uint> WriteImageAsync(IntPtr owner, byte[] bytes, Func<bool> current,
+    uint? expectedSequence = null, ClipboardRequest? request = null) =>
+    WriteAsync(owner, current, expectedSequence, request, blocks =>
     {
       var safe = ImageCodec.ForClipboard(bytes, out var pixels);
       blocks.Add(new Block(Png, safe));
@@ -63,7 +65,7 @@ public static class ClipboardWriter
   // 'current' authorizes replacement only before the commit. The caller independently
   // revalidates its target and the new sequence before sending any input.
   private static async Task<uint> WriteAsync(IntPtr owner, Func<bool> current, uint? expectedSequence,
-    Action<List<Block>> prepare)
+    ClipboardRequest? request, Action<List<Block>> prepare)
   {
     uint before = GetClipboardSequenceNumber();
     IntPtr previousOwner = GetClipboardOwner();
@@ -71,16 +73,17 @@ public static class ClipboardWriter
       return 0;
     GetWindowThreadProcessId(owner, out uint pid);
     if (owner == IntPtr.Zero || pid != GetCurrentProcessId()) throw new ArgumentException("无效的应用窗口");
-    if (!current() || Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return 0;
+    if (request?.Active == false || !current() || Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return 0;
     try
     {
       var host = await Host.Value;
-      if (!current() || GetClipboardSequenceNumber() != before) return 0;
+      if (request?.Active == false || !current() || GetClipboardSequenceNumber() != before) return 0;
       var blocks = new List<Block>();
       try
       {
         await host.Dispatcher.InvokeAsync(() =>
         {
+          if (request?.Active == false) return;
           var zero = new byte[4];
           blocks.Add(new Block(Exclude, zero));
           blocks.Add(new Block(History, zero));
@@ -88,7 +91,7 @@ public static class ClipboardWriter
           blocks.Add(new Block(Ignore, zero));
           prepare(blocks);
         });
-        if (!current() || GetClipboardSequenceNumber() != before) return 0;
+        if (request?.Active == false || !current() || GetClipboardSequenceNumber() != before) return 0;
         using var cancelled = new CancellationTokenSource();
         int committing = 0;
         var timer = Stopwatch.StartNew();
@@ -96,7 +99,7 @@ public static class ClipboardWriter
         {
           for (int attempt = 0; ; ++attempt)
           {
-            if (cancelled.IsCancellationRequested || GetClipboardSequenceNumber() != before ||
+            if (request?.Active == false || cancelled.IsCancellationRequested || GetClipboardSequenceNumber() != before ||
                 timer.ElapsedMilliseconds >= 450) return 0u;
             if (OpenClipboard(host.Handle)) break;
             if (attempt >= Delays.Length) throw new InvalidOperationException("剪贴板正忙");
@@ -105,8 +108,11 @@ public static class ClipboardWriter
           try
           {
             Interlocked.Exchange(ref committing, 1);
-            if (cancelled.IsCancellationRequested || GetClipboardOwner() != previousOwner || GetClipboardSequenceNumber() != before ||
-                timer.ElapsedMilliseconds >= 450) return 0u;
+            // The UI may have cancelled after the last failed OpenClipboard.
+            // Recheck under the lock without accessing WPF from this thread.
+            if (GetClipboardOwner() != previousOwner || GetClipboardSequenceNumber() != before ||
+                timer.ElapsedMilliseconds >= 450 || cancelled.IsCancellationRequested || request?.Active == false)
+              return 0u;
             if (!EmptyClipboard()) throw new InvalidOperationException("无法写入剪贴板");
             // This operation is now irreversible. Complete the format group, even on a
             // late owner response. The caller must never paste after the deadline.
@@ -127,7 +133,7 @@ public static class ClipboardWriter
           }
         }
         uint result = await write;
-        return timer.ElapsedMilliseconds < 450 && !cancelled.IsCancellationRequested ? result : 0;
+        return timer.ElapsedMilliseconds < 450 && !cancelled.IsCancellationRequested && request?.Active != false ? result : 0;
       }
       finally { foreach (var block in blocks) block.Dispose(); }
     }

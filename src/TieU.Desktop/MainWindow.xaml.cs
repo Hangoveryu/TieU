@@ -33,7 +33,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   private Preferences Prefs => _session.Preferences;
   private int _generation;
   private bool _fixed;
-  private bool _sending;
+  private bool _sending => _submission != null;
   private bool _opening;
   private bool _released;
   private bool _altHints;
@@ -154,6 +154,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   internal async Task OpenAsync(bool nearInput, bool settings = false)
   {
     if (_released || _modal || _session.Busy) return;
+    CancelSubmission();
     int generation = ++_generation;
     _opening = true;
     try
@@ -228,6 +229,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     AltHints = false;
     _quickId = 0;
+    if (!_restoringFocus) CancelSubmission();
     if (_fixed || _released || _modal || _sending || _session.Busy || _menu?.IsOpen == true) return;
     int generation = _generation;
     Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -240,6 +242,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   internal void Conceal()
   {
     if (_released) return;
+    CancelSubmission();
     ++_generation;
     _opening = false;
     _target = null;
@@ -392,6 +395,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   internal void ReturnToList()
   {
     if (_session.Busy || _modal) return;
+    CancelSubmission();
     SetPage(Library);
     FocusSearch();
     RefreshClock();

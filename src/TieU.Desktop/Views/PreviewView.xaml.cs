@@ -108,6 +108,7 @@ public partial class PreviewView : UserControl
 
   private void TextEdited(object sender, TextChangedEventArgs e)
   {
+    _parent?.CancelSubmission();
     if (Stats != null) TextState();
   }
 

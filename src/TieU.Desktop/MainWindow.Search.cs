@@ -36,6 +36,7 @@ public partial class MainWindow
     Hint.Visibility = Search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
     ClearSearch.Visibility = Search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     if (_resetting) return;
+    CancelSubmission();
     _arrival.Stop();
     _query?.Cancel();
     _loading = true;
@@ -101,6 +102,7 @@ public partial class MainWindow
   internal async Task ReloadAsync(int selection = 0, bool automatic = false)
   {
     if (_released || !IsVisible) return;
+    if (!automatic) CancelSubmission();
     _arrival.Stop();
     _debounce.Stop();
     _query?.Cancel();
@@ -229,7 +231,11 @@ public partial class MainWindow
   private void MoveTo(int index, bool interacted = true)
   {
     if (_rows == null || _loading || _rows.Count == 0) return;
-    if (interacted) _interacted = true;
+    if (interacted)
+    {
+      CancelSubmission();
+      _interacted = true;
+    }
     int next = Math.Max(0, Math.Min(_rows.Count - 1, index));
     History.SelectedIndex = next;
     if (next == 0) HistoryViewer(History)?.ScrollToTop();

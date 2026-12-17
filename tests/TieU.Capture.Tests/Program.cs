@@ -341,6 +341,25 @@ internal static class Program
     int guard = 0;
     Check(await ClipboardWriter.WriteTextAsync(hwnd, "cancelled", () => ++guard < 3) == 0 &&
       original == GetClipboardSequenceNumber(), "cancelled just before empty");
+    foreach (var action in new[] { "cancel", "timeout" })
+    {
+      await Step(action + "_hold");
+      using var permit = new ClipboardRequest(action == "cancel" ? 1500 : 60);
+      int checks = 0;
+      var prepared = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+      bool Current()
+      {
+        if (++checks == 3) prepared.TrySetResult(true);
+        return true; // Deliberately permissive. The writer must also check its own time and cancellation.
+      }
+      var waiting = ClipboardWriter.WriteTextAsync(hwnd, "only private data", Current, original, permit);
+      Check(await Task.WhenAny(prepared.Task, waiting, Task.Delay(1000)) == prepared.Task, "writer retry armed");
+      if (action == "cancel") permit.Cancel();
+      else await Task.Delay(85);
+      await Step(action + "_release");
+      Check(await waiting == 0 && !permit.Active && GetClipboardSequenceNumber() == original,
+        "worker did not publish after " + action);
+    }
     await Step("hold");
     var expiredWrite = ClipboardWriter.WriteTextAsync(hwnd, "cancelled", () => true);
     await Step("race");

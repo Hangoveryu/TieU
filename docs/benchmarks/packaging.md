@@ -44,7 +44,7 @@ pwsh -NoProfile -File tools/install-lab/test-package.ps1 -Offline
 
 ## 结果的适用范围
 
-接入主工作区后，重新执行 `scripts/build.ps1 -Offline -Package -Lab`、`scripts/verify-release.ps1 -Lab` 及 `tools/install-lab/test-package.ps1 -Offline` 均成功。Release 已关闭自动查询父仓库和附加 Git 修订号，明确约定许可和随包文本的 LF 行尾。跨目录重建须另行对照。
+接入主工作区后，重新执行 `scripts/build.ps1 -Offline -Package -Lab`、`scripts/verify-release.ps1 -Lab` 及 `tools/install-lab/test-package.ps1 -Offline` 均成功。Release 已关闭自动查询父仓库和附加 Git 修订号，明确约定许可和随包文本的 LF 行尾。`b70712e` 在工作目录离线重建与另一目录的 Git 归档在线还原对照中，首轮两份载荷各有约 70 字节不同，定位到一份 C# 源文件含混合行尾。统一为 Git 所存 LF 后复测一致。该次安装包 1,700,020 字节，便携 ZIP 2,009,595 字节，分别与另一个目录得到的成品 SHA-256 相同。此处数字只对应本次对照。
 
 - 此次对照使用同一机器、同一份二进制和文档、同一版本压缩工具，重复打包字节一致。重新编译时 Git 修订号、工具版本、文档或换行变化都可能改变结果。Lab 安装助手还嵌入了工作区路径。正式交付请使用当次构建的完整校验值。
 - 文件清单和摘要帮助识别意外改写。未使用发布者代码签名，无法单凭同目录校验文件认证发布者。静态检查不执行安装逻辑，不能取代 Windows 上的安装、卸载与实际启动测试。

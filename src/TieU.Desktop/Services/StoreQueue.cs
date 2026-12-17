@@ -62,7 +62,16 @@ internal sealed class StoreQueue : IDisposable
       });
     }
     catch (InvalidOperationException) { result.TrySetException(new ObjectDisposedException(nameof(StoreQueue))); }
-    return result.Task;
+    return token.CanBeCanceled ? CancellableReadAsync(result, token) : result.Task;
+  }
+
+  // Only read operations carry a token. Release their callers immediately.
+  // A query already executing may finish, but its result cannot replace a
+  // cancelled one. Writes always wait for a definitive commit or an error.
+  private static async Task<T> CancellableReadAsync<T>(TaskCompletionSource<T> result, CancellationToken token)
+  {
+    using (token.Register(() => result.TrySetCanceled()))
+      return await result.Task.ConfigureAwait(false);
   }
 
   public Task Execute(Action<ClipStore> operation) =>

@@ -232,6 +232,7 @@ internal static partial class Program
     await panel.OpenAsync(false);
     Check(panel.History.SelectedIndex == 0, "reopen at top");
     await Regression(panel, session);
+    await CommitTests(panel, session);
     await OptionsTests(panel, session);
     panel.Release();
     panel.Close();
