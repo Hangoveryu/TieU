@@ -10,6 +10,7 @@ internal sealed class ClipWriter(SqliteConnection db) : IDisposable
   SqliteCommand? insert;
   SqliteCommand? refresh;
   SqliteCommand? image;
+  SqliteCommand? repair;
 
   internal bool Save(ClipItem item, byte[] hash, bool merge)
   {
@@ -20,7 +21,7 @@ internal sealed class ClipWriter(SqliteConnection db) : IDisposable
       INSERT INTO clips(id,kind,content,digest,source,created_at,pinned,width,height,byte_count)
       SELECT CASE WHEN EXISTS(SELECT 1 FROM clips WHERE id=@id) THEN NULL ELSE @id END,
         @kind,@content,@hash,@source,@time,@pin,@w,@h,@bytes
-      WHERE NOT EXISTS(SELECT 1 FROM clips WHERE digest=@hash AND kind=@kind)
+      WHERE NOT EXISTS(SELECT 1 FROM clips WHERE digest=@hash)
       RETURNING id
       """, ("id", preferredId), ("kind", (int)item.Kind), ("content", item.Text),
       ("hash", hash), ("source", item.Source), ("time", item.CreatedAt), ("pin", item.Pinned),
@@ -34,19 +35,50 @@ internal sealed class ClipWriter(SqliteConnection db) : IDisposable
       return true;
     }
 
-    // 本机复制刷新来源。合并保留较新一条的时间和来源，置顶状态取并集。
+    // 只有类型、摘要、尺寸和字节数一致，才能用刚采集的原件纠正损坏的正文或附件。
+    // 导入和撤销只合并元数据，不能借由相同摘要替换有冲突的本机原件。
     var update = Bind(ref refresh, """
       UPDATE clips SET
+        content=CASE WHEN @merge THEN content ELSE @content END,
         created_at=CASE WHEN @merge AND created_at>=@time THEN created_at ELSE @time END,
         source=CASE WHEN @merge AND created_at>=@time THEN source ELSE @source END,
         pinned=max(pinned,@pin)
-      WHERE digest=@hash AND kind=@kind RETURNING id,pinned
+      WHERE digest=@hash AND kind=@kind AND width=@w AND height=@h AND byte_count=@bytes
+        AND NOT EXISTS(SELECT 1 FROM clips WHERE digest=@hash AND kind<>@kind)
+        AND (@kind=2 OR NOT EXISTS(SELECT 1 FROM image_data WHERE clip_id=clips.id))
+        AND (NOT @merge OR content IS @content)
+      RETURNING id,pinned
       """, ("time", item.CreatedAt), ("source", item.Source), ("pin", item.Pinned),
-      ("hash", hash), ("kind", (int)item.Kind), ("merge", merge));
-    using var reader = update.ExecuteReader();
-    if (!reader.Read()) throw new InvalidDataException("无法刷新重复记录。");
-    item.Id = reader.GetInt64(0);
-    item.Pinned = reader.GetBoolean(1);
+      ("hash", hash), ("kind", (int)item.Kind), ("merge", merge), ("content", item.Text),
+      ("w", item.Width), ("h", item.Height), ("bytes", item.ByteCount));
+    using (var reader = update.ExecuteReader())
+    {
+      if (!reader.Read()) throw new InvalidDataException("重复记录与现有数据不符。");
+      item.Id = reader.GetInt64(0);
+      item.Pinned = reader.GetBoolean(1);
+    }
+    if (item.Kind == ClipKind.Image)
+    {
+      if (merge)
+      {
+        // 必须存在字节完全一致的本机原图。只更新有差异的可再生预览。
+        if (db.Value("SELECT thumb=@thumb FROM image_data WHERE clip_id=@id AND png=@png",
+          ("id", item.Id), ("png", item.Png), ("thumb", item.Thumbnail)) is not long same)
+          throw new InvalidDataException("重复图片与已有原图不符。");
+        if (same == 0)
+          db.Execute("UPDATE image_data SET thumb=@thumb WHERE clip_id=@id", ("thumb", item.Thumbnail), ("id", item.Id));
+      }
+      else
+      {
+        ClipData.CheckStoredThumbnail(item.Thumbnail!);
+        // 健康的重复截图不再写入大块 PNG，缺失或损坏的附件在同一事务内补齐。
+        Bind(ref repair, """
+          INSERT INTO image_data(clip_id,thumb,png) VALUES(@id,@thumb,@png)
+          ON CONFLICT(clip_id) DO UPDATE SET thumb=excluded.thumb,png=excluded.png
+          WHERE image_data.png<>excluded.png OR image_data.thumb<>excluded.thumb
+          """, ("id", item.Id), ("thumb", item.Thumbnail), ("png", item.Png)).ExecuteNonQuery();
+      }
+    }
     return false;
   }
 
@@ -63,5 +95,6 @@ internal sealed class ClipWriter(SqliteConnection db) : IDisposable
     insert?.Dispose();
     refresh?.Dispose();
     image?.Dispose();
+    repair?.Dispose();
   }
 }

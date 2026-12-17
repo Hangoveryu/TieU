@@ -25,18 +25,38 @@ public sealed partial class ClipStore
           throw new InvalidDataException("备份文件仍依赖外部日志。");
       }
 
-      // 重新打开落盘副本，校验结构、外键、内容摘要和主库记录总量后再原子改名。
-      using var check = Database.Connect(temp, true);
-      Database.CheckSchema(check);
-      Database.CheckIntegrity(check, full: true);
-      foreach (string table in new[] { "clips", "image_data", "settings" })
+      // 只记损坏的缩略图 ID，不在内存累计图片。修复工作只允许写入未发布的临时副本。
+      var damaged = rebuildImage == null ? null : new List<long>();
+      VerifyBackup(temp, damaged);
+      if (damaged == null || damaged.Count == 0) return;
+      using (var repair = Database.Connect(temp, false))
       {
-        string count = "SELECT count(*) FROM " + table;
-        if (check.Number(count) != db.Number(count))
-          throw new InvalidDataException("备份记录数量不匹配。");
+        repair.Execute("PRAGMA synchronous=FULL");
+        using var tx = repair.BeginTransaction();
+        foreach (long id in damaged)
+        {
+          var row = ReadById(id, true, repair);
+          if (row?.Thumbnail == null || repair.Execute("UPDATE image_data SET thumb=@thumb WHERE clip_id=@id",
+            ("thumb", row.Thumbnail), ("id", id)) != 1) throw new InvalidDataException("未能重建缩略图。");
+        }
+        tx.Commit();
       }
-      foreach (var _ in ReadCurrent(check, null)) { }
+      VerifyBackup(temp, null);
     });
+  }
+
+  void VerifyBackup(string temp, List<long>? damaged)
+  {
+    using var check = Database.Connect(temp, true);
+    Database.CheckSchema(check);
+    Database.CheckIntegrity(check, full: true);
+    foreach (string table in new[] { "clips", "image_data", "settings" })
+    {
+      string count = "SELECT count(*) FROM " + table;
+      if (check.Number(count) != db.Number(count))
+        throw new InvalidDataException("备份记录数量不匹配。");
+    }
+    foreach (var _ in ReadCurrent(check, null, damaged)) { }
   }
 
   /// <summary>将独立的 1.x 库或 2.x 备份合并到当前库。失败时保留原库和已完成的导入前备份。</summary>
@@ -97,7 +117,8 @@ public sealed partial class ClipStore
     return count;
   }
 
-  static IEnumerable<(ClipItem item, byte[] hash)> ReadCurrent(SqliteConnection source, Func<byte[], ImagePayload>? decodeImage)
+  static IEnumerable<(ClipItem item, byte[] hash)> ReadCurrent(SqliteConnection source,
+    Func<byte[], ImagePayload>? decodeImage, List<long>? damaged = null)
   {
     using var cmd = source.Query("""
       SELECT id,kind,CAST(content AS BLOB),digest,CAST(source AS BLOB),created_at,pinned,width,height,byte_count,png,thumb
@@ -116,14 +137,28 @@ public sealed partial class ClipStore
         if (reader.IsDBNull(10) || reader.IsDBNull(11))
           throw new InvalidDataException("备份缺失图片附件。");
         byte[] png = (byte[])reader.GetValue(10);
-        byte[] thumb = (byte[])reader.GetValue(11);
         int width = reader.GetInt32(7);
         int height = reader.GetInt32(8);
         ClipData.CheckPng(png, false, width, height);
-        ClipData.CheckPng(thumb, true);
-        if (!ClipData.Hash(png).SequenceEqual(digest)) throw BadDigest();
-        ImagePayload payload = decodeImage == null
-          ? new ImagePayload(png, thumb, width, height) : DecodeImage(png, digest, decodeImage);
+        if (png.Length != reader.GetInt64(9) || !ClipData.Hash(png).SequenceEqual(digest)) throw BadDigest();
+        ImagePayload payload;
+        if (decodeImage != null)
+        {
+          // 导入始终从已核验原图重建缩略图。外来预览无需信任或解码。
+          payload = DecodeImage(png, digest, decodeImage);
+          if (payload.Width != width || payload.Height != height) throw BadDigest();
+        }
+        else
+        {
+          byte[] thumb = (byte[])reader.GetValue(11);
+          try { ClipData.CheckStoredThumbnail(thumb); }
+          catch (InvalidDataException) when (damaged != null)
+          {
+            damaged.Add(ReadId(reader));
+            continue;
+          }
+          payload = new ImagePayload(png, thumb, width, height);
+        }
         item = ClipData.Image(payload, sourceName, time);
       }
       else
@@ -144,8 +179,11 @@ public sealed partial class ClipStore
   {
     ClipData.CheckPng(png, false);
     var result = decodeImage(png);
-    if (result == null || result.Png == null || !ClipData.Hash(result.Png).SequenceEqual(digest))
+    if (result == null || result.Png == null || result.Png.Length != png.Length ||
+      !ClipData.Hash(result.Png).SequenceEqual(digest) ||
+      (!ReferenceEquals(result.Png, png) && !png.SequenceEqual(result.Png)))
       throw new InvalidDataException("图片验证未保留原始 PNG。");
+    ClipData.CheckStoredThumbnail(result.Thumbnail);
     return result;
   }
 

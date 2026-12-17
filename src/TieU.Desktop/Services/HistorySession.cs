@@ -208,7 +208,7 @@ internal sealed class HistorySession : IDisposable
         count = await Data.Run(s => s.Expire(cutoff, 128));
         deleted += count;
         if (count > 0) await Task.Delay(15);
-      } while (!_stopped && !_busy && count == 128);
+      } while (!_stopped && !_busy && count > 0);
       if (_stopped) return;
       if (deleted > 0) Changed?.Invoke();
       await Data.Execute(s => s.Maintain());
@@ -228,11 +228,7 @@ internal sealed class HistorySession : IDisposable
     try
     {
       string backup = Files.BackupPath("导入前");
-      var result = await Data.Run(s => s.Import(path, backup, png =>
-      {
-        var image = ImageCodec.FromPng(png);
-        return new ImagePayload(image.Png, image.Thumbnail, image.Width, image.Height);
-      }));
+      var result = await Data.Run(s => s.Import(path, backup, StoreQueue.RebuildImage));
       var merged = await Data.Run(Preferences.Read);
       // Never replace a live privacy policy with the preferences on disk. Its safety
       // changes (e.g. pause) may have been made while the import was in flight.

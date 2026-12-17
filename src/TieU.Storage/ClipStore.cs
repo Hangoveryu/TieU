@@ -10,10 +10,15 @@ public sealed partial class ClipStore : IDisposable
 {
   readonly string path;
   readonly SqliteConnection db;
+  readonly Func<byte[], ImagePayload>? rebuildImage;
   object clearOwner = new();
 
-  public ClipStore(string absoluteDatabasePath)
+  public ClipStore(string absoluteDatabasePath) : this(absoluteDatabasePath, null) { }
+
+  /// <summary>仅在备份或撤销所需的缩略图损坏时，才用调用方的受限解码器重建。</summary>
+  public ClipStore(string absoluteDatabasePath, Func<byte[], ImagePayload>? rebuildImage)
   {
+    this.rebuildImage = rebuildImage;
     path = StoreFiles.LocalPath(absoluteDatabasePath);
     db = Database.Open(path);
   }
@@ -113,14 +118,25 @@ public sealed partial class ClipStore : IDisposable
   public int CountExpired(long cutoff) => checked((int)db.Number(
     "SELECT count(*) FROM clips WHERE pinned=0 AND created_at<@cutoff", ("cutoff", cutoff)));
 
+  /// <summary>按最旧顺序删除一批，最多 500 条。字节预算可能先于行数用尽，持续清理时以返回 0 为结束。</summary>
   public int Expire(long cutoff, int limit = 500)
   {
     if (limit < 1) throw new ArgumentOutOfRangeException(nameof(limit));
+    // secure_delete 会把置零页写入 WAL。按原件大小计费，图片预留最大缩略图空间，
+    // 不读取正文或图片。单项超过预算时仍删除最旧一项，避免其阻塞后续所有清理。
     return db.Execute("""
       DELETE FROM clips WHERE id IN (
-        SELECT id FROM clips WHERE pinned=0 AND created_at<@cutoff ORDER BY created_at,id LIMIT @limit
+        WITH oldest AS (
+          SELECT id, created_at, byte_count + CASE WHEN kind=2 THEN @thumb ELSE 0 END AS bytes
+          FROM clips WHERE pinned=0 AND created_at<@cutoff ORDER BY created_at,id LIMIT @limit
+        ), totals AS (
+          SELECT id, bytes, sum(bytes) OVER (ORDER BY created_at,id ROWS UNBOUNDED PRECEDING) AS used
+          FROM oldest
+        )
+        SELECT id FROM totals WHERE used<=@budget OR used=bytes
       )
-      """, ("cutoff", cutoff), ("limit", limit));
+      """, ("cutoff", cutoff), ("limit", Math.Min(limit, 500)),
+      ("thumb", ClipData.MaxThumb), ("budget", 4 * 1024 * 1024));
   }
 
   public void Maintain()

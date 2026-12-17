@@ -8,6 +8,7 @@ using System.Windows.Input;
 using TieU.Capture;
 using TieU.Desktop.Services;
 using TieU.Input;
+using TieU.Storage;
 
 namespace TieU.Desktop.Views;
 
@@ -300,7 +301,10 @@ public partial class SettingsView : UserControl
       _panel.Fail("files", ex, "数据操作未完成");
       DataProgress.Text = ex switch
       {
-        InvalidDataException => "数据格式或校验不通过。请检查数据库和原图是否完整。",
+        LegacyTextLimitException size => $"未合并。旧库中有单条文字超过 {size.Limit:N0} 个 UTF-16 单元。请保留旧库，先在副本中分拆长文。",
+        FileNotFoundException or DirectoryNotFoundException => "文件未找到。请确认数据库和 images\\originals 原图目录在同一文件夹中。",
+        InvalidDataException => "校验未通过。请使用完整的数据库备份和未经改动的原图。",
+        FormatException or NotSupportedException => "图片或文件格式无法识别。请使用未损坏的原版文件。",
         UnauthorizedAccessException => "无法读写文件，请检查目录权限。",
         IOException => "请确认选择了本地独立备份，旧程序已退出且磁盘空间充足。",
         _ => "数据操作失败，请检查所选文件、剩余空间和目录权限。"
@@ -335,7 +339,7 @@ public partial class SettingsView : UserControl
     };
     if (!_panel.Dialog(() => picker.ShowDialog(_panel) == true)) return;
     if (!Confirm("合并历史记录",
-        "请先退出旧版，并保留原图目录。贴友会先将现有数据备份到 Backups，再合并记录和置顶状态。原文件不会被修改。\n\n" +
+        "请先退出旧版，保留 clipboard.db 旁的 images\\originals 文件夹。合并前会将当前历史备份到 Backups。原文件保持不变，遇到损坏记录会整批取消。\n\n" +
         "仅空库会继承备份的保留天数。已选过的天数和主题会保留。过期且未置顶的内容将自动清理。确认导入吗？")) return;
     await RunFileAsync("正在校验来源、备份并合并…", async () =>
     {

@@ -152,23 +152,21 @@ public sealed partial class ClipStore
 
   public ClipItem? Get(long id) => ReadById(id, false);
 
-  ClipItem? ReadById(long id, bool forUndo)
+  ClipItem? ReadById(long id, bool forUndo, SqliteConnection? from = null)
   {
-    using var cmd = db.Query("SELECT " + Columns + "content,png,digest" + (forUndo ? ",thumb" : "") +
+    // 完整读取要校验数据库原始字节。GetString 可能把损坏的 UTF-8 替换成合法的 U+FFFD。
+    using var cmd = (from ?? db).Query("SELECT id,kind,created_at,pinned,CAST(source AS BLOB),width,height,byte_count," +
+      "CAST(content AS BLOB),png,digest" + (forUndo ? ",thumb" : "") +
       " FROM clips LEFT JOIN image_data ON clip_id=id WHERE id=@id", ("id", id));
     using var reader = cmd.ExecuteReader();
     if (!reader.Read()) return null;
-    var item = ReadItem(reader);
+    byte[]? text = reader.IsDBNull(8) ? null : (byte[])reader.GetValue(8);
+    var item = ReadItem(reader, Decode((byte[])reader.GetValue(4)), text == null ? null : Decode(text));
     if (item.Kind == ClipKind.Image)
     {
       if (reader.IsDBNull(9)) throw new InvalidDataException("图片附件缺失。");
       item.Png = (byte[])reader.GetValue(9);
       ClipData.CheckPng(item.Png, false, item.Width, item.Height);
-      if (forUndo)
-      {
-        item.Thumbnail = (byte[])reader.GetValue(11);
-        ClipData.CheckPng(item.Thumbnail, true);
-      }
     }
     else
     {
@@ -176,23 +174,45 @@ public sealed partial class ClipStore
       ClipData.Validate(item.Text!, ClipData.MaxText);
     }
     byte[] digest = (byte[])reader.GetValue(10);
-    if (item.ByteCount != (item.Png?.Length ?? ClipData.Utf8.GetByteCount(item.Text!))
-      || !ClipData.Digest(item).SequenceEqual(digest)) throw BadDigest();
-    if (forUndo) item.UndoDigest = digest;
+    byte[] original = item.Png ?? text!;
+    if (item.ByteCount != original.Length || !ClipData.Hash(original).SequenceEqual(digest)) throw BadDigest();
+    if (forUndo)
+    {
+      // 撤销应还原同一种记录，不能因原库元数据异常而悄悄改变类型或来源。
+      if (item.Source != ClipData.Source(item.Source) ||
+        (item.Png == null && ClipData.IsLink(item.Text!) != (item.Kind == ClipKind.Link)))
+        throw new InvalidDataException("记录内容与元数据不符。");
+      item.UndoDigest = digest;
+      if (item.Png != null)
+      {
+        item.Thumbnail = (byte[])reader.GetValue(11);
+        try { ClipData.CheckStoredThumbnail(item.Thumbnail); }
+        catch (InvalidDataException) when (rebuildImage != null)
+        {
+          // 此处原图尺寸、长度和摘要均已确认。只用重建的缩略图，不采用解码器返回的原图。
+          var rebuilt = DecodeImage(item.Png, digest, rebuildImage);
+          if (rebuilt.Width != item.Width || rebuilt.Height != item.Height) throw BadDigest();
+          item.Thumbnail = rebuilt.Thumbnail;
+        }
+      }
+    }
     return item;
   }
 
-  static ClipItem ReadItem(SqliteDataReader reader) => new()
+  static ClipItem ReadItem(SqliteDataReader reader) =>
+    ReadItem(reader, reader.GetString(4), reader.IsDBNull(8) ? null : reader.GetString(8));
+
+  static ClipItem ReadItem(SqliteDataReader reader, string source, string? text) => new()
   {
     Id = reader.GetInt64(0),
     Kind = (ClipKind)reader.GetInt32(1),
     CreatedAt = reader.GetInt64(2),
     Pinned = reader.GetBoolean(3),
-    Source = reader.GetString(4),
+    Source = source,
     Width = reader.GetInt32(5),
     Height = reader.GetInt32(6),
     ByteCount = reader.GetInt64(7),
-    Text = reader.IsDBNull(8) ? null : reader.GetString(8)
+    Text = text
   };
 
   public byte[]? GetThumbnail(long id)

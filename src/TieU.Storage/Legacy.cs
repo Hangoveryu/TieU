@@ -6,6 +6,12 @@ using Microsoft.Data.Sqlite;
 
 namespace TieU.Storage;
 
+public sealed class LegacyTextLimitException : ArgumentException
+{
+  public int Limit => ClipData.MaxText;
+  internal LegacyTextLimitException() : base("旧版文字记录超过单条长度限制。") { }
+}
+
 public sealed partial class ClipStore
 {
   static void CheckLegacySchema(SqliteConnection source)
@@ -60,7 +66,9 @@ public sealed partial class ClipStore
       byte[] digest;
       if (type == "text" && reader.GetString(7) == "text" && reader.IsDBNull(3))
       {
-        item = ClipData.Text(Decode((byte[])reader.GetValue(2)), "", created);
+        string text = Decode((byte[])reader.GetValue(2));
+        if (text.Length > ClipData.MaxText) throw new LegacyTextLimitException();
+        item = ClipData.Text(text, "", created);
         digest = ClipData.Digest(item);
         VerifyHash(hex, digest);
       }

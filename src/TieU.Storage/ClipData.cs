@@ -47,7 +47,7 @@ internal static class ClipData
     };
   }
 
-  static bool IsLink(string text)
+  internal static bool IsLink(string text)
   {
     string candidate = text.Trim();
     return candidate.Length <= 65519 &&
@@ -88,6 +88,34 @@ internal static class ClipData
 
   internal static int BigEndian(byte[] b, int p) =>
     (b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3];
+
+  // 原图另有整份 SHA-256。缩略图没有单独摘要，备份和删除快照还要检查 PNG 自带的 CRC。
+  static readonly uint[] ThumbCrc = CreateCrcTable();
+
+  static uint[] CreateCrcTable()
+  {
+    var table = new uint[256];
+    for (uint i = 0; i < table.Length; i++)
+    {
+      uint value = i;
+      for (int bit = 0; bit < 8; bit++) value = (value >> 1) ^ ((value & 1) == 1 ? 0xedb88320u : 0u);
+      table[i] = value;
+    }
+    return table;
+  }
+
+  internal static void CheckStoredThumbnail(byte[] thumb)
+  {
+    CheckPng(thumb, true);
+    for (int pos = 8; pos < thumb.Length;)
+    {
+      int end = pos + 8 + BigEndian(thumb, pos);
+      uint crc = uint.MaxValue;
+      for (int j = pos + 4; j < end; j++) crc = ThumbCrc[(byte)(crc ^ thumb[j])] ^ (crc >> 8);
+      if (~crc != unchecked((uint)BigEndian(thumb, end))) throw new InvalidDataException("缩略图校验失败。");
+      pos = end + 4;
+    }
+  }
 
   // 先在解码前验证声明尺寸和分块边界。导入时另由受限解码器校验像素并重建缩略图。
   internal static void CheckPng(byte[] bytes, bool thumb, int? width = null, int? height = null)

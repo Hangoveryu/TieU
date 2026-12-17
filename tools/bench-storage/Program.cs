@@ -208,7 +208,7 @@ internal static class Program
       batch = store.Expire(cutoff, limit);
       if (batch > 0) Add(key, 1000.0 * (Stopwatch.GetTimestamp() - start) / Stopwatch.Frequency);
       total += batch;
-    } while (batch == limit);
+    } while (batch > 0);
     return total;
   }
 }

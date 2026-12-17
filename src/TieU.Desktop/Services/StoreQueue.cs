@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
+using TieU.Capture;
 using TieU.Storage;
 
 namespace TieU.Desktop.Services;
@@ -20,11 +21,17 @@ internal sealed class StoreQueue : IDisposable
     new Thread(() => Work(path)) { Name = "TieU history", IsBackground = true }.Start();
   }
 
+  internal static ImagePayload RebuildImage(byte[] png)
+  {
+    var image = ImageCodec.FromPng(png);
+    return new ImagePayload(image.Png, image.Thumbnail, image.Width, image.Height);
+  }
+
   private void Work(string path)
   {
     try
     {
-      using (var store = new ClipStore(path))
+      using (var store = new ClipStore(path, RebuildImage))
       {
         _ready.TrySetResult(Preferences.Read(store));
         foreach (var job in _jobs.GetConsumingEnumerable()) job(store);

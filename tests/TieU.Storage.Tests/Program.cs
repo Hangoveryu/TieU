@@ -33,6 +33,10 @@ internal static partial class Program
       LegacyRejections();
       DamagedFiles();
       DamagedContent();
+      ThumbnailRecovery();
+      InvalidUtf8();
+      RepeatedCaptureRecovery();
+      ExpirationBudget();
       DiskFull();
       ComponentAndCrash();
       Console.WriteLine("PASS all storage checks");

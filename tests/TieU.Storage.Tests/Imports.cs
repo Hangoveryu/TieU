@@ -160,6 +160,12 @@ internal static partial class Program
       Check(target.GetSetting("theme") == null);
     }
     int pass = 0;
+    string tooLong = Legacy("legacy-long");
+    using (var plain = OpenFile(tooLong))
+      Sql(plain, "UPDATE clips SET content=replace(hex(zeroblob(524289)),'0','x') WHERE type='text'");
+    Reject<LegacyTextLimitException>(() => target.Import(tooLong, Temp("pre-long.db"), Decode));
+    using (var saved = new ClipStore(Temp("pre-long.db"))) Check(saved.Get(keep.Id)!.Text == "survives");
+    Unchanged();
     void Invalid()
     {
       string copy = Temp("before-failure-" + (++pass) + ".db");
