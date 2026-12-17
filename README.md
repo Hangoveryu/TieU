@@ -2,11 +2,11 @@
 
 **在原输入框找回刚刚复制的内容。** 贴友是 Windows 本地剪贴板管理器。按 `Alt+C` 在鼠标指针附近打开面板，键入几个字，按 `Enter` 使用选中记录。固定面板后可连续贴回同一位置。无法确认目标时会保留复制结果，避免向不确定的窗口发送按键。
 
-[下载 Windows 安装包](https://github.com/Hangoveryu/TieU/releases/download/v2.0.1/tieu-setup-2.0.1-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.0.1/tieu-portable-2.0.1-x64.zip) · [版本与校验文件](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.1)
+[下载 Windows 安装包 · 2.0.2](https://github.com/Hangoveryu/TieU/releases/download/v2.0.2/tieu-setup-2.0.2-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.0.2/tieu-portable-2.0.2-x64.zip) · [版本与校验文件](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.2)
 
-上方下载为稳定版 2.0.1。本分支的 2.0.2 开发版在「设置 → 常规」新增「兼容粘贴到原窗口」。显示「粘贴到窗口」时由原应用决定输入位置，可关闭此选项或按 Ctrl+C 仅复制。
+**2.0.2 新增原窗口粘贴。** 在部分嵌入网页和自绘窗口中，贴友可以找回原窗口的输入焦点。底栏显示「粘贴到窗口」时，由原应用决定哪个输入框接收。可在[设置 → 常规](docs/screens/2.0.2-general.png)关闭「兼容粘贴到原窗口」，或按 Ctrl+C 仅复制。
 
-[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.0.1 验证与限制](docs/2.0.1验收.md) · [性能对照](docs/新旧性能对比.md)
+[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.0.2 验证与限制](docs/2.0.2窗口粘贴验证.md) · [性能对照](docs/新旧性能对比.md)
 
 <img src="docs/screens/list.png" width="350" alt="浅色面板中的置顶内容、截图与最近文字"> <img src="docs/screens/night.png" width="350" alt="深色面板，选中一幅截图">
 
@@ -26,7 +26,7 @@
 
 ## 安装和迁移
 
-适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.1) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
+适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.2) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
 
 无需旧记录可直接使用。若要导入 1.0.2 历史，请先退出旧版并备份整个 `%APPDATA%\history-clipboard`。两代程序使用不同安装位置。在「设置 → 数据 → 导入旧版或备份」选择 `clipboard.db`，同时保留旁边的原图目录。详见[迁移与回退](docs/用户使用手册.md#升级备份与回退)。不要同时启动两代程序。新版卸载保留本地数据。
 
