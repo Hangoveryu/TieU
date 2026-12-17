@@ -48,6 +48,28 @@ internal sealed class AppFiles
       throw new IOException("不支持链接目录");
   }
 
+  // The activation mutex is session-local. Two logons can still refer to
+  // the same portable directory with incompatible capture and expiry rules.
+  // Hold an exclusive, empty file for the full store lifetime. Windows closes
+  // the handle after a crash, so the file is reusable and never needs unlinking.
+  public FileStream? TryAcquireProfile()
+  {
+    string path = StoreFiles.LocalPath(Path.Combine(DataDirectory, "history.lock"));
+    try
+    {
+      if (!StoreFiles.Inspect(path, true))
+        return new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+      var lease = StoreFiles.ReadFile(path, FileShare.None);
+      try
+      {
+        if (lease.Length != 0) throw new InvalidDataException("数据目录占用标记异常");
+        return lease;
+      }
+      catch { lease.Dispose(); throw; }
+    }
+    catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 or 80 or 183) { return null; }
+  }
+
   internal void PrepareRuntime()
   {
     // The CLR records method identifiers for JIT on later launches. No user history
@@ -93,12 +115,15 @@ internal sealed class AppFiles
     {
       lock (this)
       {
-        string path = Path.Combine(DataDirectory, "status.log");
-        var log = new FileInfo(path);
-        if (log.Exists && ((log.Attributes & FileAttributes.ReparsePoint) != 0 || log.Length > 96 * 1024))
-          return;
-        File.AppendAllText(path, $"{DateTime.UtcNow:O} 2.0.0 {stage} {error?.GetType().Name} {error?.HResult:X8}\r\n",
-          new UTF8Encoding(false));
+        string path = StoreFiles.LocalPath(Path.Combine(DataDirectory, "status.log"));
+        // Hold the checked handle without delete sharing while opening for append.
+        using var guard = StoreFiles.Inspect(path, true) ? StoreFiles.ReadFile(path, FileShare.ReadWrite) : null;
+        if (guard?.Length > 96 * 1024) return;
+        using var output = new FileStream(path, guard == null ? FileMode.CreateNew : FileMode.Open,
+          FileAccess.Write, FileShare.Read);
+        output.Seek(0, SeekOrigin.End);
+        using var log = new StreamWriter(output, new UTF8Encoding(false));
+        log.WriteLine($"{DateTime.UtcNow:O} 2.0.0 {stage} {error?.GetType().Name} {error?.HResult:X8}");
       }
     }
     catch (Exception) { /* Logging cannot be allowed to interrupt error handling. */ }

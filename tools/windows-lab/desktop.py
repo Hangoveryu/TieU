@@ -44,13 +44,13 @@ def panel(pid):
     return bool(found)
 
 
-def put(obj):
+def put(obj, owner=0):
     station.verify()
     if isinstance(obj, Image.Image):
         buf = io.BytesIO()
         obj.save(buf, format="BMP")
         raw = buf.getvalue()[14:]
-    cb.OpenClipboard()
+    cb.OpenClipboard(owner)
     try:
         cb.EmptyClipboard()
         if isinstance(obj, Image.Image):

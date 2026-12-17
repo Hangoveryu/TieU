@@ -65,9 +65,24 @@ def isolated():
             guards.callback(handle.Close)
             return pid, handle
 
-        pid, owner = launch(first, True)
         db = directory / "history.sqlite3"
+        directory.mkdir()
+        lease = directory / "history.lock"
+        with lease.open("xb"):
+            _, blocked = launch(first, True)
+            require(win32event.WaitForSingleObject(blocked, 6000) == 0 and
+                    win32process.GetExitCodeProcess(blocked) == 2, "exclusive lease")
+            require(not db.exists() and not (directory / "Runtime").exists(), "busy profile touched")
+            require(lease.stat().st_size == 0, "lock not empty")
+        print("PASS competing file handle blocks the profile before creating runtime or history")
+        pid, owner = launch(first, True)
         desktop.wait(db.is_file, 12)
+        try:
+            lease.open("rb").close()
+        except PermissionError:
+            pass
+        else:
+            raise RuntimeError("missing live owner lock")
         time.sleep(4)
         require(actual.alive(owner) and not any(actual.panel(pid)), "unexpected foreground")
         require(actual.named_objects_present(directory) == (True, True), "missing first identity")

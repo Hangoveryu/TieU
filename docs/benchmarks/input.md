@@ -18,6 +18,8 @@
 
 ## 正式实现与防误贴规则
 
+全局快捷键还需保留面板本地已用的 F2、F5、Shift+F10、Ctrl+M、Ctrl+0/1、Ctrl+F/P 等，以免在面板内意外触发全局关闭。保留的组合连同非法格式共检查 43 个反例。
+
 1. [全局键](../../src/TieU.Input/GlobalHotKey.cs) 使用独立的消息窗口和 `MOD_NOREPEAT`。解析支持 Ctrl、Alt、Shift、A–Z、0–9 和 F1–F24 的合理组合。保留普通输入、常用复制粘贴、Alt 数字快选、F12 等冲突键。默认值由应用层提供。新组合注册成功后才释放旧键，提交失败尝试撤销临时注册。消息须同时匹配生效的 ID 与组合。[RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)
 2. [定位和身份](../../src/TieU.Input/WindowsFocusSystem.cs) 在面板获取焦点前捕获根窗口、GUI 线程、进程创建时间和焦点句柄。进程名仅对外提供不带目录及扩展名的名称。不读取用户窗口标题、编辑器正文或输入值。窗口和输入框不可用、完整性级别无法核实或高于本进程、终端等风险宿主，均不授权自动回贴。普通 Edit 和识别出的 RichEdit 同时检查只读、密码样式和动态密码掩码。[光标与线程状态](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getguithreadinfo) · [密码掩码](https://learn.microsoft.com/en-us/windows/win32/controls/em-getpasswordchar)
 3. [补充识别](../../src/TieU.Input/EditorInspector.cs) 在非原生输入框使用独立 MTA 工作线程。只在原窗口为前台时查询焦点元素。核对 PID、原生句柄归属、Edit、Document 或通过[附加验证](editors.md)的浏览器可编辑段落类型、区域、启用状态、键盘焦点、非密码、非只读和运行时标识，识别到终端类名时拒绝。控件未提供足够依据即回退仅复制。不尝试终止挂起的提供程序，已有查询未返回时不再积压新任务。这种情形可能暂时或持续影响其他需要 UIA 的窗口，原生 Edit 快速路径不受队列影响。[UIA 线程要求](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading)

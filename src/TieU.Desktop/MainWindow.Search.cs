@@ -173,6 +173,7 @@ public partial class MainWindow
     _session.Files.Log("history.read", error);
     _loadError = true;
     Stats.Text = "";
+    History.SelectedIndex = -1;
     History.ItemsSource = null;
     _rows?.Dispose();
     _rows = null;

@@ -18,6 +18,7 @@ internal static partial class Program
 
     string[] bad = { "", "C", "7", "Ctrl", "Ctrl+Ctrl+S", "X+Ctrl", "Ctrl++K", "Alt+",
       "F0", "F00", "F01", "F12", "Ctrl+F12", "F25", "F100", "Ctrl+C", "Control+V", "Ctrl+X",
+      "F2", "F5", "Shift+F10", "Ctrl+M", "Ctrl+0", "Ctrl+1", "Ctrl+P", "Ctrl+F",
       "Ctrl+Shift+V", "Ctrl+Shift+C", "Shift+S", "Alt+1", "Alt+F4", "Win+2", "Ctrl+中",
       "Ctrl+F１２", "Ctrl+Space", "Ctrl+\n+R", "Ctrl+S", "Ctrl+Z", "Ctrl+A", "Ctrl+Alt+V",
       "Ctrl+F3\0", "Alt+\tK", new string('f', 5000) };

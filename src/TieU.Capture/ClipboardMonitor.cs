@@ -19,13 +19,15 @@ public sealed class CapturedItem
   public ClipImage? Image { get; }
   public string Source { get; }
   public long CreatedAt { get; }
+  internal CapturePolicy Policy { get; }
 
-  internal CapturedItem(string? text, ClipImage? image, string source, long timestamp)
+  internal CapturedItem(string? text, ClipImage? image, string source, long timestamp, CapturePolicy policy)
   {
     Text = text;
     Image = image;
     Source = source;
     CreatedAt = timestamp;
+    Policy = policy;
   }
 }
 
@@ -85,6 +87,10 @@ public sealed class ClipboardMonitor : IDisposable
     _policyBarrier = GetClipboardSequenceNumber();
     _policy = policy;
   }
+
+  // Saving can be delayed by a database backup or import. Check the exact
+  // snapshot again where the queued operation starts, even after a resume.
+  public bool IsCurrent(CapturedItem item) => !_stopped && !item.Policy.Paused && item.Policy == _policy;
 
   private void Listen()
   {
@@ -297,7 +303,7 @@ public sealed class ClipboardMonitor : IDisposable
         if (_stopped || packet.Policy != _policy) continue;
         try
         {
-          _onItem(new CapturedItem(text, image, packet.Source, packet.Timestamp)).GetAwaiter().GetResult();
+          _onItem(new CapturedItem(text, image, packet.Source, packet.Timestamp, packet.Policy)).GetAwaiter().GetResult();
         }
         catch (Exception) { Report(CaptureIssue.SaveFailed); }
       }

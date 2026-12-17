@@ -60,6 +60,7 @@ internal sealed class HistorySession : IDisposable
     {
       Files.Log("listener.start", e);
       ListenerError = "无法接收剪贴板更新，请退出后重启贴友";
+      OptionsChanged?.Invoke();
       Issue?.Invoke(ListenerError);
     }
     if (_stopped) return;
@@ -153,9 +154,10 @@ internal sealed class HistorySession : IDisposable
 
   private async Task SaveAsync(CapturedItem item)
   {
-    if (_stopped) return;
-    await Data.Execute(s =>
+    if (_stopped || !_monitor.IsCurrent(item)) return;
+    var persisted = await Data.Run(s =>
     {
+      if (_stopped || !_monitor.IsCurrent(item)) return false;
       if (item.Text != null) s.RecordText(item.Text, item.Source, item.CreatedAt);
       else if (item.Image != null)
       {
@@ -163,8 +165,9 @@ internal sealed class HistorySession : IDisposable
         s.RecordImage(new ImagePayload(image.Png, image.Thumbnail, image.Width, image.Height),
           item.Source, item.CreatedAt);
       }
+      return true;
     }).ConfigureAwait(false);
-    if (_stopped || Interlocked.Exchange(ref _saveNotification, 1) == 1) return;
+    if (!persisted || _stopped || Interlocked.Exchange(ref _saveNotification, 1) == 1) return;
     _ = _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
     {
       Interlocked.Exchange(ref _saveNotification, 0);
@@ -177,7 +180,11 @@ internal sealed class HistorySession : IDisposable
     _dispatcher.BeginInvoke(new Action(() =>
     {
       if (_stopped) return;
-      if (problem == CaptureIssue.ListenerFailed) ListenerError = "记录服务已停止，请重启贴友";
+      if (problem == CaptureIssue.ListenerFailed)
+      {
+        ListenerError = "记录服务已停止，请重启贴友";
+        OptionsChanged?.Invoke();
+      }
       if (DateTime.UtcNow - _lastProblem < TimeSpan.FromSeconds(5) && problem != CaptureIssue.ListenerFailed)
         return;
       _lastProblem = DateTime.UtcNow;

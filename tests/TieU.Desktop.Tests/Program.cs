@@ -234,6 +234,7 @@ internal static partial class Program
     await Regression(panel, session);
     await CommitTests(panel, session);
     await OptionsTests(panel, session);
+    await PrivacyTests(panel, session);
     panel.Release();
     panel.Close();
     await data.CloseAsync();

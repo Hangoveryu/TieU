@@ -22,6 +22,7 @@ public partial class SettingsView : UserControl
   private bool _binding;
   private bool _adjustingDays;
   private bool _fileOperation;
+  internal bool FileOperation => _fileOperation;
 
   public SettingsView() => InitializeComponent();
 
@@ -39,12 +40,13 @@ public partial class SettingsView : UserControl
   internal void Open()
   {
     _listening = false;
-    GeneralTab.IsChecked = true;
+    if (_fileOperation) DataTab.IsChecked = true;
+    else GeneralTab.IsChecked = true;
     Excluded.Text = Prefs.Excluded;
     if (!_fileOperation) DataProgress.Text = "";
     Scroller.ScrollToTop();
     RefreshState();
-    GeneralTab.Focus();
+    (_fileOperation ? DataTab : GeneralTab).Focus();
   }
 
   internal void RefreshState()
@@ -116,7 +118,7 @@ public partial class SettingsView : UserControl
   // a slow backup or another setting from delaying an exclusion or swallowing a second click.
   private async Task<bool> SetAsync(string key, string value, Action apply, bool capture = false)
   {
-    if (_fileOperation) { RefreshState(); return false; }
+    if (_fileOperation && !capture) { RefreshState(); return false; }
     _pendingSaves++;
     try
     {
@@ -207,7 +209,7 @@ public partial class SettingsView : UserControl
       (key is >= Key.D0 and <= Key.D9 ? (key - Key.D0).ToString() : key.ToString());
     if (modifiers.HasFlag(ModifierKeys.Windows) || !GlobalHotKey.TryNormalize(chord, out string normalized))
     {
-      ShortcutHelp.Text = "请换用 Ctrl 或 Alt 加字母，或使用功能键。Esc 取消。";
+      ShortcutHelp.Text = "这个按键无效或已保留。请试试 Ctrl+Alt+K 或 F8，按 Esc 取消。";
       return true;
     }
     _ = ChangeShortcutAsync(normalized);
@@ -293,7 +295,9 @@ public partial class SettingsView : UserControl
       return;
     }
     _fileOperation = true;
-    IsEnabled = false;
+    // File actions and preference imports are exclusive. Recording, source
+    // exclusions and secret filtering must still respond while SQLite is busy.
+    Data.IsEnabled = General.IsEnabled = GeneralTab.IsEnabled = false;
     DataProgress.Text = status;
     try { DataProgress.Text = await action(); }
     catch (Exception ex)
@@ -304,6 +308,7 @@ public partial class SettingsView : UserControl
         LegacyTextLimitException size => $"未合并。旧库中有单条文字超过 {size.Limit:N0} 个 UTF-16 单元。请保留旧库，先在副本中分拆长文。",
         FileNotFoundException or DirectoryNotFoundException => "文件未找到。请确认数据库和 images\\originals 原图目录在同一文件夹中。",
         InvalidDataException => "校验未通过。请使用完整的数据库备份和未经改动的原图。",
+        InvalidOperationException => "操作未完成，请确认文件未被占用，等待历史更新后重试。",
         FormatException or NotSupportedException => "图片或文件格式无法识别。请使用未损坏的原版文件。",
         UnauthorizedAccessException => "无法读写文件，请检查目录权限。",
         IOException => "请确认选择了本地独立备份，旧程序已退出且磁盘空间充足。",
@@ -313,7 +318,7 @@ public partial class SettingsView : UserControl
     finally
     {
       _fileOperation = false;
-      IsEnabled = true;
+      Data.IsEnabled = General.IsEnabled = GeneralTab.IsEnabled = true;
       UpdateSize();
       RefreshState();
     }

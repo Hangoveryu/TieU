@@ -59,6 +59,14 @@ internal static class Program
       {
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, signalName);
         files = new AppFiles(location.Path, location.Portable);
+        using var profile = files.TryAcquireProfile();
+        if (profile == null)
+        {
+          if (!quiet)
+            MessageBox.Show("这份历史正在其他 Windows 会话中使用。请先在那里退出贴友，再重新打开。",
+              "贴友", MessageBoxButton.OK, MessageBoxImage.Information);
+          return 2;
+        }
         files.PrepareRuntime();
         using var data = new StoreQueue(files.Database);
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };

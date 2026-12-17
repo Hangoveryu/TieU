@@ -15,6 +15,7 @@ internal sealed class StoreQueue : IDisposable
   private readonly TaskCompletionSource<Preferences> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
   private readonly TaskCompletionSource<bool> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
   public Task<Preferences> Ready => _ready.Task;
+  internal int Pending => _jobs.Count;
 
   public StoreQueue(string path)
   {

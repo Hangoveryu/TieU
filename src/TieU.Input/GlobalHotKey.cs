@@ -126,14 +126,15 @@ internal sealed class HotKeyBinding(Func<int, uint, int> acquire, Func<int, bool
       if ((modifiers & (Ctrl | Alt)) == 0 || (modifiers == Alt && key[0] <= '9')) return false;
       if ((modifiers == Ctrl || modifiers == (Ctrl | Shift)) && key is "C" or "V" or "X") return false;
       if (modifiers == (Ctrl | Alt) && key == "V") return false;
-      if (modifiers == Ctrl && key is "A" or "Z" or "Y" or "F" or "S" or "P") return false;
+      if (modifiers == Ctrl && key is "A" or "Z" or "Y" or "F" or "S" or "P" or "M" or "0" or "1") return false;
       vk = key[0];
     }
     else if (key.Length is 2 or 3 && key[0] == 'F' && key[1] != '0' &&
       uint.TryParse(key.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
       number is >= 1 and <= 24 and not 12)
     {
-      if ((modifiers == Alt && number == 4) || (modifiers == 0 && number == 1)) return false;
+      if (modifiers == Alt && number == 4 || modifiers == 0 && number is 1 or 2 or 5 ||
+          modifiers == Shift && number == 10) return false;
       vk = 0x70u + number - 1;
     }
     else return false;

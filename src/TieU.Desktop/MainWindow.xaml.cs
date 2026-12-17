@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -97,7 +98,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     Root.Measure(new Size(Width, Height));
     Root.Arrange(new Rect(0, 0, Width, Height));
     Root.UpdateLayout();
+    // Let the CLR precompile the WPF input path from a previous run. Do
+    // not create an HWND, touch the foreground window or focus the search box.
+    try { PrepareInputProvider(); }
+    catch (Exception) { /* This is optional on a cold profile. */ }
   }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void PrepareInputProvider() => RuntimeHelpers.RunModuleConstructor(
+    typeof(System.Windows.Automation.Provider.IValueProvider).Module.ModuleHandle);
 
   private void WindowReady(object sender, EventArgs e)
   {
@@ -153,7 +162,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   internal async Task OpenAsync(bool nearInput, bool settings = false)
   {
-    if (_released || _modal || _session.Busy) return;
+    if (_released || _modal || _session.Suspended || (_session.Busy && !Options.FileOperation)) return;
+    if (Options.FileOperation)
+    {
+      // A user who hid a long import can still reach privacy controls.
+      settings = true;
+      nearInput = false;
+    }
     CancelSubmission();
     int generation = ++_generation;
     _opening = true;
@@ -383,7 +398,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private void ShowOptions()
   {
-    if (_sending || _session.Busy || _modal) return;
+    if (_sending || _session.Suspended || (_session.Busy && !Options.FileOperation) || _modal) return;
     _chosen.Clear();
     _rows?.RefreshChoices();
     SetPage(Options, "设置");
@@ -394,6 +409,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   internal void ReturnToList()
   {
+    if (Options.IsVisible && Options.FileOperation && _session.Busy)
+    {
+      Notify("正在合并历史，可先隐藏面板或调整隐私");
+      return;
+    }
     if (_session.Busy || _modal) return;
     CancelSubmission();
     SetPage(Library);
