@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using TieU.Desktop.History;
 using TieU.Desktop.Services;
@@ -75,6 +76,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _session = session;
     _notifyTray = notifyTray;
     InitializeComponent();
+    // With zero glass, .NET Framework WindowChrome passes this value to the
+    // native region as an ellipse diameter. Match the centre of the outline.
+    double diameter = 2 * WindowFrame.CornerRadius.TopLeft - WindowFrame.BorderThickness.Left;
+    WindowChrome.GetWindowChrome(this).CornerRadius = new CornerRadius(diameter);
     WatchComposition();
     PreviewMouseDown += (_, _) => _quickId = 0;
     Width = Prefs.Width;
@@ -101,10 +106,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     if (_released || IsVisible) return;
     // Realize presentational templates off-screen without creating a flash of an active window.
-    Root.ApplyTemplate();
-    Root.Measure(new Size(Width, Height));
-    Root.Arrange(new Rect(0, 0, Width, Height));
-    Root.UpdateLayout();
+    WindowFrame.ApplyTemplate();
+    WindowFrame.Measure(new Size(Width, Height));
+    WindowFrame.Arrange(new Rect(0, 0, Width, Height));
+    WindowFrame.UpdateLayout();
     // Let the CLR precompile the WPF input path from a previous run. Do
     // not create an HWND, touch the foreground window or focus the search box.
     try { PrepareInputProvider(); }
@@ -114,6 +119,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   [MethodImpl(MethodImplOptions.NoInlining)]
   private static void PrepareInputProvider() => RuntimeHelpers.RunModuleConstructor(
     typeof(System.Windows.Automation.Provider.IValueProvider).Module.ModuleHandle);
+
+  // Border draws its own corners but does not clip its children. The viewport
+  // stays fixed while Root translates during the opening animation.
+  private void ClipViewport(object sender, SizeChangedEventArgs e)
+  {
+    double radius = WindowFrame.CornerRadius.TopLeft - WindowFrame.BorderThickness.Left;
+    var clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
+    clip.Freeze();
+    ((UIElement)sender).Clip = clip;
+  }
 
   private void WindowReady(object sender, EventArgs e)
   {
@@ -125,9 +140,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   internal void RefreshTheme()
   {
     if (_hwnd == IntPtr.Zero) return;
-    int dark = Palette.Dark ? 1 : 0, rounded = 2;
+    int dark = Palette.Dark ? 1 : 0;
     _ = DwmSetWindowAttribute(_hwnd, 20, ref dark, 4);
-    _ = DwmSetWindowAttribute(_hwnd, 33, ref rounded, 4);
   }
 
   private IntPtr NativeMessage(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled)

@@ -127,7 +127,7 @@ internal static partial class Program
     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     panel.UpdateLayout();
     Check(panel.IsVisible, "not showing " + label);
-    var visual = (FrameworkElement)panel.Content;
+    var visual = panel.WindowFrame;
     int width = (int)Math.Round(visual.ActualWidth * scale);
     int height = (int)Math.Round(visual.ActualHeight * scale);
     Check(width > 290 && height > 320, "incorrect size " + width + " × " + height);
@@ -138,6 +138,7 @@ internal static partial class Program
     using var stream = File.Create(Path.Combine(Folder, label + ".png"));
     encoder.Save(stream);
     Log.WriteLine(label + " " + width + "x" + height);
+    CheckFramePixels(panel, buffer, label, scale);
   }
 
   private static async Task Run()
@@ -173,6 +174,7 @@ internal static partial class Program
     });
     await panel.ReloadAsync();
     await Snap(panel, "list");
+    CheckWindowRegion(panel);
     VerifyRows(panel);
     Check(panel.History.Items.Count == 7 && panel.History.SelectedIndex == 0, "data loaded");
     Check(panel.Commit.IsEnabled && panel.Destination.Text == "仅复制", "safe tray mode");
@@ -235,9 +237,11 @@ internal static partial class Program
     panel.Width = panel.MinWidth;
     panel.Height = panel.MinHeight;
     await Snap(panel, "compact");
+    CheckWindowRegion(panel);
     panel.Width = 470;
     panel.Height = 695;
     await Snap(panel, "enlarged", 1.5);
+    CheckWindowRegion(panel);
     await Click(panel.Fix);
     Check(panel.Topmost, "fixed");
     await Click(panel.Fix);
