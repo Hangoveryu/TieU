@@ -5,6 +5,14 @@
 *.md text eol=lf
 *.yml text eol=lf
 *.bat text eol=crlf
+*.cjs text eol=lf
+*.cs text eol=lf
+*.csproj text eol=lf
+*.props text eol=lf
+*.xaml text eol=lf
+*.ps1 text eol=lf
+*.nsi text eol=lf
+*.py text eol=lf
 
 *.png binary
 *.ico binary

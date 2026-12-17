@@ -30,3 +30,18 @@ CLAUDE.md
 
 # 本地竞品分析（不提交）
 /docs/TieU与TieZ全维度竞品对比.md
+/docs/竞品复查.md
+/docs/项目历史溯源.md
+/tiez-clipboard/
+
+# 本地工具链、隔离测试和本机产物
+/.tools/
+/tmp/
+**/bin/
+**/obj/
+*.user
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite3*
+__pycache__/
