@@ -68,9 +68,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   }
   public event PropertyChangedEventHandler? PropertyChanged;
 
-  internal MainWindow(HistorySession session)
+  private readonly Action<string>? _notifyTray;
+
+  internal MainWindow(HistorySession session, Action<string>? notifyTray = null)
   {
     _session = session;
+    _notifyTray = notifyTray;
     InitializeComponent();
     WatchComposition();
     PreviewMouseDown += (_, _) => _quickId = 0;

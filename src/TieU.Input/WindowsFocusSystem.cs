@@ -35,6 +35,18 @@ internal sealed class WindowsFocusSystem : IFocusSystem
 
   public long Now => (long)Native.GetTickCount64();
   public uint ClipboardSequence => Native.GetClipboardSequenceNumber();
+
+  // A reader may have opened the clipboard with a null HWND. Looking at
+  // GetOpenClipboardWindow alone cannot distinguish that from an idle clipboard.
+  public bool ClipboardAvailable()
+  {
+    if (Native.GetOpenClipboardWindow() != IntPtr.Zero) return false;
+    // Only use our existing writer HWND. Passing null again on Windows can
+    // take over a null-HWND reader's lock and invalidate its CloseClipboard.
+    var writer = Native.GetClipboardOwner();
+    return writer != IntPtr.Zero && Native.GetWindowThreadProcessId(writer, out uint pid) != 0 &&
+      pid == self && Native.OpenClipboard(writer) && Native.CloseClipboard();
+  }
   public bool ModifiersHeld => Down(0x10) || Down(0x11) || Down(0x12) || Down(0x5b) || Down(0x5c) || Down(0x56);
 
   private static bool Down(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;

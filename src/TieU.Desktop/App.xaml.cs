@@ -57,7 +57,7 @@ public partial class App : Application
       InitializeComponent();
       Palette.Apply(preferences.Theme);
       _tray = new Tray(_session, ShowFromTray, () => OpenSettings(), () => _ = ExitAsync());
-      _panel = new MainWindow(_session);
+      _panel = new MainWindow(_session, _tray.Notify);
       MainWindow = _panel;
       _session.OptionsChanged += UpdateTheme;
       SystemEvents.UserPreferenceChanged += SystemThemeChanged;

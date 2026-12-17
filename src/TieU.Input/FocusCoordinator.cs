@@ -11,6 +11,8 @@ public sealed class FocusCoordinator : IDisposable
   private const int CaptureBudgetMs = 92;
   private const int AccessibilitySettleMs = 96;
   private const int PasteBudgetMs = 430;
+  private const int ImageSettleMs = 110;
+  private const int ImageReaderBudgetMs = 240;
   private const int LifetimeMs = 90000;
   private readonly Dispatcher? dispatcher;
   private readonly OwnerThread owner;
@@ -121,7 +123,8 @@ public sealed class FocusCoordinator : IDisposable
     return target;
   }
 
-  public async Task<PasteOutcome> TryPasteAsync(FocusTarget target, uint clipboardSequence, Func<bool> stillValid)
+  public async Task<PasteOutcome> TryPasteAsync(FocusTarget target, uint clipboardSequence, Func<bool> stillValid,
+    bool image = false)
   {
     dispatcher?.VerifyAccess();
     if (posting) return PasteOutcome.Busy;
@@ -131,7 +134,7 @@ public sealed class FocusCoordinator : IDisposable
     posting = true;
     try
     {
-      var outcome = await CommitAsync(target, clipboardSequence, stillValid, session.Token);
+      var outcome = await CommitAsync(target, clipboardSequence, stillValid, session.Token, image);
       await owner;
       if (current == target)
       {
@@ -144,10 +147,13 @@ public sealed class FocusCoordinator : IDisposable
     finally { target.Identity.Restoring = false; posting = false; }
   }
 
-  private async Task<PasteOutcome> CommitAsync(FocusTarget target, uint sequence, Func<bool> valid, CancellationToken token)
+  private async Task<PasteOutcome> CommitAsync(FocusTarget target, uint sequence, Func<bool> valid,
+    CancellationToken token, bool image)
   {
     var window = target.Identity;
-    long deadline = system.Now + (target.WindowOnly ? 640 : PasteBudgetMs);
+    if (image && target.TextOnly) return PasteOutcome.Blocked;
+    long deadline = system.Now + (target.WindowOnly ? 640 : PasteBudgetMs) +
+      (image ? ImageSettleMs + ImageReaderBudgetMs : 0);
     PasteOutcome? Guard(bool requireTarget)
     {
       if (token.IsCancellationRequested || current != target) return PasteOutcome.Cancelled;
@@ -201,14 +207,16 @@ public sealed class FocusCoordinator : IDisposable
     if (Guard(true) is PasteOutcome foreground) return foreground;
     // A custom renderer may receive WM_ACTIVATE before it returns keyboard
     // focus to its document. Never send a second key if the first is ignored.
-    if (returning && target.WindowOnly)
+    // Image readers and the target's clipboard event handler can still be
+    // processing the new bitmap, even for a pinned or precisely identified edit.
+    if (image || (returning && target.WindowOnly))
     {
-      await pause(60);
+      await pause(image ? ImageSettleMs : 60);
       await owner;
       if (Guard(true) is PasteOutcome moved) return moved;
       if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
     }
-    if (window.Kind == EditorKind.Automation)
+    async Task<PasteOutcome?> VerifyEditorAsync()
     {
       // A browser can acknowledge focus before its UIA provider has published a
       // move to a sibling editor or a read-only/password change. Recheck after
@@ -239,6 +247,31 @@ public sealed class FocusCoordinator : IDisposable
         }
         else if (target.Evidence?.Identifies(live) != true) return PasteOutcome.TargetChanged;
       }
+      return null;
+    }
+
+    // Never hold the clipboard while activating a window or sending Ctrl+V.
+    // If a reader acquired it during UIA, repeat verification after waiting.
+    // Nothing below this loop retries a dispatch.
+    long readerLimit = Math.Min(deadline, system.Now + ImageReaderBudgetMs);
+    while (true)
+    {
+      if (!image || system.ClipboardAvailable())
+      {
+        if (window.Kind == EditorKind.Automation)
+        {
+          var failure = await VerifyEditorAsync();
+          await owner;
+          if (failure.HasValue) return failure.Value;
+        }
+        if (!image || system.ClipboardAvailable()) break;
+      }
+      long remainingWait = readerLimit - system.Now;
+      if (remainingWait <= 0) return PasteOutcome.ClipboardBusy;
+      await pause((int)Math.Min(16, remainingWait));
+      await owner;
+      if (Guard(true) is PasteOutcome changed) return changed;
+      if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
     }
     if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
     if (Guard(true) is PasteOutcome reason) return reason;

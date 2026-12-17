@@ -14,6 +14,7 @@ internal static partial class Program
     try
     {
       if (args.Length == 1 && args[0] == "--private") return PrivateStation();
+      if (args.Length == 1 && args[0] == "--private-images") return PrivateImages().GetAwaiter().GetResult();
       if (args.Length == 1 && args[0] == "--private-notepad") return PrivateNotepad();
       if (args.Length == 1 && args[0] == "--editor-focus") return EditorProbe();
       if (args.Length != 0) return 2;
@@ -37,6 +38,7 @@ internal static partial class Program
     await PasteRules();
     await AutomationRules();
     await WindowPasteRules();
+    await ImagePasteRules();
     await InspectionBudget();
     Console.WriteLine($"PASS managed tests={passed}");
   }

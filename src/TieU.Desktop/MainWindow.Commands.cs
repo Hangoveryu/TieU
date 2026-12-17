@@ -332,7 +332,7 @@ public partial class MainWindow
       if (target != null && !textOnly)
       {
         _restoringFocus = true;
-        try { result = await _session.Focus.TryPasteAsync(target, sequence, current); }
+        try { result = await _session.Focus.TryPasteAsync(target, sequence, current, image: text == null); }
         finally { _restoringFocus = false; }
       }
       if (!current()) return;
@@ -343,17 +343,21 @@ public partial class MainWindow
         ReturnToList();
       }
       UpdateTarget();
-      Notify(result switch
+      string feedback = result switch
       {
         PasteOutcome.Sent => "已发送到 " + ClipRow.DisplayName(target!.ProcessName),
         PasteOutcome.ClipboardChanged => "剪贴板已有新内容，未发送",
+        PasteOutcome.ClipboardBusy => "剪贴板仍被占用，图片未粘贴。请核对后按 Ctrl+V",
         PasteOutcome.Unconfirmed => "发送结果不确定，请检查原输入框",
         PasteOutcome.ModifiersHeld => "组合键尚未松开，已改为仅复制",
         null when textOnly => "原输入框只接受文字，图片已复制",
         null => "已复制到剪贴板",
         _ when target?.WindowOnly == true => "未能确认原窗口的焦点，已改为仅复制",
         _ => "无法确认原输入框，已改为仅复制"
-      });
+      };
+      if (result == PasteOutcome.ClipboardBusy && !IsActive && !_fixed)
+        _notifyTray?.Invoke(feedback);
+      else Notify(feedback);
     }
     catch (OperationCanceledException) when (!request.Active) { }
     catch (Exception error)

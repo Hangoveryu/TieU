@@ -89,6 +89,10 @@ internal static class Native
   [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
   [DllImport("user32.dll")] internal static extern uint GetClipboardSequenceNumber();
+  [DllImport("user32.dll")] internal static extern IntPtr GetClipboardOwner();
+  [DllImport("user32.dll")] internal static extern IntPtr GetOpenClipboardWindow();
+  [DllImport("user32.dll")] internal static extern bool OpenClipboard(IntPtr owner);
+  [DllImport("user32.dll")] internal static extern bool CloseClipboard();
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] internal static extern IntPtr SendMessageTimeout(
     IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out UIntPtr result);
   [DllImport("user32.dll")] internal static extern uint SendInput(uint count, [In] Key[] keys, int itemSize);

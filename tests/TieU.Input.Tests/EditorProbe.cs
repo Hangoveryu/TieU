@@ -135,6 +135,7 @@ internal static partial class Program
     private readonly WindowsFocusSystem native = new();
     public long Now => native.Now;
     public uint ClipboardSequence => 1;
+    public bool ClipboardAvailable() => throw new InvalidOperationException("focus-only probe");
     public bool ModifiersHeld => false;
     public WindowIdentity? Capture()
     {

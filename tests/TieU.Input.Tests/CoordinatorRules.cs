@@ -31,14 +31,20 @@ internal static partial class Program
     internal RestoredFocus Restored = RestoredFocus.Exact;
     internal bool Stall { get; set; }
     internal int Activations, Sent, Warmed;
+    internal Func<uint>? Sequence { get; set; }
+    internal Func<bool>? Available { get; set; }
+    public bool ClipboardAvailable() => Available?.Invoke() ?? true;
+    private uint sequence = 24;
     internal ActiveWindow Front = ActiveWindow.Target;
     internal PasteOutcome Result = PasteOutcome.Sent;
     internal Func<Task<EditorEvidence?>> Inspection = () => Task.FromResult<EditorEvidence?>(Evidence());
     internal Func<int, Task>? OnPause { get; set; }
     internal Action? BeforeMatch { get; set; }
-    public uint ClipboardSequence { get; set; } = 24;
+    public uint ClipboardSequence { get => Sequence?.Invoke() ?? sequence; set => sequence = value; }
     public bool ModifiersHeld { get; set; }
-    public long Now { get; set; } = 1000;
+    internal Func<long>? Clock { get; set; }
+    private long now = 1000;
+    public long Now { get => Clock?.Invoke() ?? now; set => now = value; }
     public WindowIdentity? Capture() => Identity;
     public IDisposable? Watch(WindowIdentity identity, Action revoke)
     {

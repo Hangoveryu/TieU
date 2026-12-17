@@ -13,6 +13,7 @@ public enum PasteOutcome
   Busy,
   TargetChanged,
   ClipboardChanged,
+  ClipboardBusy,
   ModifiersHeld,
   TimedOut,
   Blocked,
@@ -105,6 +106,7 @@ internal interface IFocusSystem
 {
   long Now { get; }
   uint ClipboardSequence { get; }
+  bool ClipboardAvailable();
   bool ModifiersHeld { get; }
   WindowIdentity? Capture();
   IDisposable? Watch(WindowIdentity window, Action revoke);

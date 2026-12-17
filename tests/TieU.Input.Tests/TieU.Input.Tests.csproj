@@ -8,6 +8,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="Accessibility" />
     <Reference Include="System.Windows.Forms" />
+    <ProjectReference Include="../../src/TieU.Capture/TieU.Capture.csproj" />
     <ProjectReference Include="../../src/TieU.Input/TieU.Input.csproj" />
   </ItemGroup>
 </Project>

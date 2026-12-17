@@ -157,6 +157,13 @@ def run_private():
                                         "image pixels changed")
                         size = actual.width * actual.height * 4 + 40
                     require(len(cb.GetClipboardData(flags.CF_DIB)) >= size, "truncated DIB output")
+                    if name == "check_image":
+                        before = station.user32.GetClipboardSequenceNumber()
+                        for fmt in (flags.CF_BITMAP, 17):  # CF_DIBV5
+                            require(cb.IsClipboardFormatAvailable(fmt), "synthesized image missing")
+                            require(station.user32.GetClipboardData(fmt), "image conversion failed")
+                            after = station.user32.GetClipboardSequenceNumber()
+                            require(after == before, "synthesized image changed clipboard sequence")
             finally:
                 cb.CloseClipboard()
         else:
