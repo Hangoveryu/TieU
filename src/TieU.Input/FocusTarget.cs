@@ -36,7 +36,7 @@ public sealed class FocusTarget
   public string ProcessName => Identity.Name;
   public IntPtr Window => Identity.Root;
   public Rectangle? Anchor { get; internal set; }
-  public bool IsCaret => Identity.IsCaret;
+  public bool IsCaret => Identity.IsCaret || Evidence?.Caret.HasValue == true;
   public bool TextOnly => Identity.TextOnly;
 
   internal WindowIdentity Identity { get; }
@@ -52,7 +52,7 @@ internal enum RestoredFocus { Pending, Exact, Different }
 
 internal sealed class WindowIdentity(
   IntPtr root, IntPtr focus, uint processId, uint threadId, long birth, string name,
-  EditorKind kind, Rectangle? anchor, bool isCaret, bool textOnly = false)
+  EditorKind kind, Rectangle? anchor, bool isCaret, bool textOnly = false, bool chromium = false)
 {
   internal IntPtr Root { get; } = root;
   internal IntPtr Focus { get; } = focus;
@@ -64,13 +64,16 @@ internal sealed class WindowIdentity(
   internal Rectangle? Anchor { get; } = anchor;
   internal bool IsCaret { get; } = isCaret;
   internal bool TextOnly { get; } = textOnly;
+  internal bool Chromium { get; } = chromium;
 }
 
-internal sealed class EditorEvidence(int[] runtimeId, int controlType, Rectangle? bounds, bool editable)
+internal sealed class EditorEvidence(int[] runtimeId, int controlType, Rectangle? bounds, bool editable,
+  Rectangle? caret = null)
 {
   private readonly int[] id = runtimeId;
   private readonly int type = controlType;
   internal Rectangle? Bounds { get; } = bounds;
+  internal Rectangle? Caret { get; } = caret;
   internal bool Trusted { get; } = editable && runtimeId.Length > 0;
 
   internal bool Identifies(EditorEvidence? live) =>

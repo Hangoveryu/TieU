@@ -79,8 +79,11 @@ internal sealed class WindowsFocusSystem : IFocusSystem
         (gui.Flags & UnexpectedGuiState) != 0) return Make(EditorKind.None);
 
     string kind = ClassOf(focus);
-    if (IsExcluded(name, ClassOf(root)) || IsExcluded(name, kind)) return Make(EditorKind.None);
-    if (!IsNativeEditor(kind)) return Make(EditorKind.Automation);
+    string rootClass = ClassOf(root);
+    if (IsExcluded(name, rootClass) || IsExcluded(name, kind)) return Make(EditorKind.None);
+    if (!IsNativeEditor(kind))
+      return new WindowIdentity(root, focus, pid, thread, birth, name, EditorKind.Automation, anchor, caret,
+        chromium: rootClass.StartsWith("Chrome_WidgetWin_", StringComparison.OrdinalIgnoreCase));
     if (anchor == null && Native.GetWindowRect(focus, out var frame) && frame.Right > frame.Left && frame.Bottom > frame.Top)
       anchor = frame.Bounds;
     return Make(Writable(focus) ? EditorKind.NativeEdit : EditorKind.None, IsPlainEdit(kind));

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 
 namespace TieU.Input;
 
@@ -14,19 +15,30 @@ internal sealed class EditorInspector : IEditorInspector
   private readonly Func<WindowIdentity?, EditorEvidence?> inspect;
   private int busy;
   private volatile bool disposed;
+  private Task? initializing;
 
   internal EditorInspector() : this(Inspect) { }
   internal EditorInspector(Func<WindowIdentity?, EditorEvidence?> inspect) => this.inspect = inspect;
 
-  public void WarmUp() => _ = Start(null);
+  public void WarmUp() => initializing ??= Start(null);
 
   public async Task<EditorEvidence?> InspectAsync(WindowIdentity target, int budgetMs, CancellationToken cancellation)
   {
     if (budgetMs <= 0 || cancellation.IsCancellationRequested || disposed) return null;
     var clock = Stopwatch.StartNew();
+    var limit = Task.Delay(budgetMs, cancellation);
+    // First-use initialization may still own the single MTA slot when the
+    // first shortcut arrives. Share its original time budget, never queue
+    // behind a request to an actual editor.
+    if (initializing is { IsCompleted: false } warm)
+    {
+      await Task.WhenAny(warm, limit);
+      if (limit.IsCompleted || clock.ElapsedMilliseconds >= budgetMs || disposed ||
+          cancellation.IsCancellationRequested) return null;
+    }
     var task = Start(target);
     if (task == null) return null;
-    await Task.WhenAny(task, Task.Delay(budgetMs, cancellation));
+    await Task.WhenAny(task, limit);
     if (!task.IsCompleted || disposed || cancellation.IsCancellationRequested || clock.ElapsedMilliseconds >= budgetMs)
       return null;
     return await task;
@@ -60,23 +72,40 @@ internal sealed class EditorInspector : IEditorInspector
     }
   }
 
+  private static CacheRequest Properties()
+  {
+    var request = new CacheRequest { TreeScope = TreeScope.Element, TreeFilter = Automation.RawViewCondition };
+    foreach (var property in new[] {
+      AutomationElement.ProcessIdProperty, AutomationElement.ControlTypeProperty,
+      AutomationElement.NativeWindowHandleProperty, AutomationElement.ClassNameProperty,
+      AutomationElement.BoundingRectangleProperty, AutomationElement.IsEnabledProperty,
+      AutomationElement.IsOffscreenProperty, AutomationElement.IsPasswordProperty,
+      AutomationElement.HasKeyboardFocusProperty, ValuePattern.IsReadOnlyProperty
+    }) request.Add(property);
+    return request;
+  }
+
   private static EditorEvidence? Inspect(WindowIdentity? target)
   {
     if (target == null)
     {
-      // 只初始化标识常量，不在用户唤起前获取外部焦点、元素或文本。
-      _ = ControlType.Edit.Id;
-      _ = ValuePattern.IsReadOnlyProperty.Id;
-      _ = AutomationElement.IsPasswordProperty.Id;
+      // Initialize UIA on the desktop root only. Never inspect the active
+      // program, its children or its values before the user invokes the panel.
+      using (Properties().Activate()) _ = AutomationElement.RootElement.GetRuntimeId();
+      _ = TextPattern.Pattern.Id;
       return null;
     }
     if (Native.GetForegroundWindow() != target.Root) return null;
-    var element = AutomationElement.FocusedElement;
+    AutomationElement? element;
+    using (Properties().Activate()) element = AutomationElement.FocusedElement;
     if (element == null) return null;
-    object Read(AutomationProperty property) => element.GetCurrentPropertyValue(property, true);
+    object Read(AutomationProperty property) => element.GetCachedPropertyValue(property, true);
     if (Read(AutomationElement.ProcessIdProperty) is not int pid || pid != target.ProcessId ||
-        Read(AutomationElement.ControlTypeProperty) is not ControlType kind ||
-        (kind != ControlType.Edit && kind != ControlType.Document)) return null;
+        Read(AutomationElement.ControlTypeProperty) is not ControlType kind) return null;
+    bool browser = target.Name.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
+      target.Name.Equals("msedge", StringComparison.OrdinalIgnoreCase);
+    bool webGroup = target.Chromium && browser && kind == ControlType.Group;
+    if (kind != ControlType.Edit && kind != ControlType.Document && !webGroup) return null;
     if (Read(AutomationElement.NativeWindowHandleProperty) is int handle && handle != 0 &&
         Native.GetAncestor(new IntPtr(handle), Native.ParentRoot) != target.Root) return null;
     if (Read(AutomationElement.ClassNameProperty) is string className && WindowsFocusSystem.LooksLikeTerminal(className))
@@ -97,20 +126,50 @@ internal sealed class EditorInspector : IEditorInspector
       Read(AutomationElement.IsOffscreenProperty) is false &&
       Read(AutomationElement.IsPasswordProperty) is false &&
       Read(AutomationElement.HasKeyboardFocusProperty) is true;
-    bool writable = safe && IsWritable(element, Read(ValuePattern.IsReadOnlyProperty));
+    object readOnly = Read(ValuePattern.IsReadOnlyProperty);
+    TextPattern? pattern = null;
+    if (safe && readOnly is not true && (browser || readOnly is not bool) &&
+        element.TryGetCurrentPattern(TextPattern.Pattern, out var available))
+      pattern = available as TextPattern;
+    bool patternWritable = pattern != null && (webGroup || readOnly is not bool) &&
+      pattern.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is false;
+    bool writable = safe && readOnly is not true && (readOnly is false || patternWritable);
+    Rectangle? caret = writable && anchor.HasValue && pattern != null ? CaretOf(pattern, anchor.Value) : null;
+    // Chromium exposes a contenteditable surface as Group. A focusable group
+    // by itself is not a text input. Require both editable text and a caret.
+    if (webGroup && (!patternWritable || !caret.HasValue)) return null;
     int[] identity = element.GetRuntimeId() ?? Array.Empty<int>();
     // 浏览器内多个编辑器可共用同一 HWND，探测过程中也可能切换标签或元素。
     var latest = AutomationElement.FocusedElement;
     if (latest == null || !identity.SequenceEqual(latest.GetRuntimeId()) || Native.GetForegroundWindow() != target.Root)
       return null;
-    return new EditorEvidence(identity, kind.Id, anchor, writable && anchor != null);
+    return new EditorEvidence(identity, kind.Id, anchor, writable && anchor != null, caret);
   }
 
-  private static bool IsWritable(AutomationElement element, object readOnly)
+  private static Rectangle? CaretOf(TextPattern text, Rectangle control)
   {
-    if (readOnly is bool value) return !value;
-    return element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) && pattern is TextPattern text &&
-      text.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is false;
+    try
+    {
+      var spans = text.GetSelection();
+      if (spans.Length != 1 || spans[0].CompareEndpoints(TextPatternRangeEndpoint.Start, spans[0],
+            TextPatternRangeEndpoint.End) != 0) return null;
+      var rectangles = spans[0].GetBoundingRectangles();
+      if (rectangles.Length != 1) return null;
+      return CaretBounds(rectangles[0], control);
+    }
+    catch (InvalidOperationException) { return null; }
+    catch (NotSupportedException) { return null; }
+    catch (System.Runtime.InteropServices.COMException) { return null; }
+  }
+
+  internal static Rectangle? CaretBounds(System.Windows.Rect area, Rectangle control)
+  {
+    if (!(area.Width >= 0 && area.Width <= 6 && area.Height >= 1 && area.Height <= 512 &&
+        Math.Abs(area.Left) < 1000000 && Math.Abs(area.Top) < 1000000)) return null;
+    int x = (int)Math.Floor(area.Left);
+    var caret = Rectangle.FromLTRB(x, (int)Math.Floor(area.Top),
+      Math.Max(x + 1, (int)Math.Ceiling(area.Right)), (int)Math.Ceiling(area.Bottom));
+    return control.IntersectsWith(caret) ? caret : null;
   }
 
   public void Dispose() => disposed = true;

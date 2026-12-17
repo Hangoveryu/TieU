@@ -8,7 +8,8 @@ namespace TieU.Input;
 
 public sealed class FocusCoordinator : IDisposable
 {
-  private const int CaptureBudgetMs = 76;
+  private const int CaptureBudgetMs = 92;
+  private const int AccessibilitySettleMs = 96;
   private const int PasteBudgetMs = 430;
   private const int LifetimeMs = 90000;
   private readonly Dispatcher? dispatcher;
@@ -78,9 +79,23 @@ public sealed class FocusCoordinator : IDisposable
       var evidence = await inspector.InspectAsync(identity, available, token);
       await owner;
       if (token.IsCancellationRequested || current != target) return null;
+      // On first contact Chromium may still be constructing its accessibility
+      // tree. Only retry a missing result, never a rejected editor.
+      if (identity.Chromium && evidence == null && deadline - system.Now >= 29 &&
+          system.Foreground(identity) == ActiveWindow.Target && system.Matches(identity, true))
+      {
+        await pause(12);
+        await owner;
+        if (token.IsCancellationRequested || current != target) return null;
+        available = (int)Math.Max(0, deadline - system.Now);
+        evidence = await inspector.InspectAsync(identity, available, token);
+        await owner;
+        if (token.IsCancellationRequested || current != target) return null;
+      }
       if (system.Now >= deadline || evidence == null) return LocationOnly(target);
       if (target.Anchor == null) target.Anchor = evidence.Bounds;
       if (!evidence.Trusted) return LocationOnly(target);
+      if (!identity.IsCaret && evidence.Caret.HasValue) target.Anchor = evidence.Caret;
       target.Evidence = evidence;
     }
     if (current != target || token.IsCancellationRequested) return null;
@@ -166,11 +181,25 @@ public sealed class FocusCoordinator : IDisposable
     if (Guard(true) is PasteOutcome foreground) return foreground;
     if (window.Kind == EditorKind.Automation)
     {
-      int budget = (int)Math.Min(90, Math.Max(0, deadline - system.Now));
-      var live = await inspector.InspectAsync(window, budget, token);
-      await owner;
-      if (Guard(true) is PasteOutcome stale) return stale;
-      if (target.Evidence?.Identifies(live) != true) return PasteOutcome.TargetChanged;
+      // A browser can acknowledge focus before its UIA provider has published a
+      // move to a sibling editor or a read-only/password change. Recheck after
+      // the observed update interval. Both readings must agree.
+      int readings = window.Chromium ? 2 : 1;
+      for (int i = 0; i < readings; i++)
+      {
+        if (i > 0)
+        {
+          if (system.Now + AccessibilitySettleMs >= deadline) return PasteOutcome.TimedOut;
+          await pause(AccessibilitySettleMs);
+          await owner;
+          if (Guard(true) is PasteOutcome interrupted) return interrupted;
+        }
+        int budget = (int)Math.Min(window.Chromium && i > 0 ? 155 : 90, Math.Max(0, deadline - system.Now));
+        var live = await inspector.InspectAsync(window, budget, token);
+        await owner;
+        if (Guard(true) is PasteOutcome stale) return stale;
+        if (target.Evidence?.Identifies(live) != true) return PasteOutcome.TargetChanged;
+      }
     }
     if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
     if (Guard(true) is PasteOutcome reason) return reason;

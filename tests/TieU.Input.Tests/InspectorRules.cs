@@ -8,6 +8,15 @@ internal static partial class Program
 {
   private static async Task AutomationRules()
   {
+    var box = new System.Drawing.Rectangle(-360, 120, 260, 80);
+    Check(EditorInspector.CaretBounds(new System.Windows.Rect(-302, 121, 0, 22), box) ==
+      new System.Drawing.Rectangle(-302, 121, 1, 22), "zero-width UIA caret at negative x");
+    Check(EditorInspector.CaretBounds(new System.Windows.Rect(-302.6, 121.1, 1, 22), box) ==
+      new System.Drawing.Rectangle(-303, 121, 2, 23), "fractional bounds rounded outward");
+    Check(EditorInspector.CaretBounds(new System.Windows.Rect(-302, 121, 20, 22), box) == null &&
+      EditorInspector.CaretBounds(new System.Windows.Rect(-302, 121, 1, 800), box) == null &&
+      EditorInspector.CaretBounds(new System.Windows.Rect(0, 0, 1, 22), box) == null &&
+      EditorInspector.CaretBounds(System.Windows.Rect.Empty, box) == null, "no remote or selection-sized caret");
     var fake = new Fake { Identity = Window(EditorKind.Automation) };
     using var focus = fake.Coordinator();
     var target = (await focus.CaptureAsync())!;
@@ -17,6 +26,13 @@ internal static partial class Program
     fake.Inspection = () => Task.FromResult<EditorEvidence?>(Evidence(15));
     Check(await focus.TryPasteAsync(target, 24, () => true) == PasteOutcome.TargetChanged &&
       !target.CanPaste && fake.Sent == 1, "same HWND with different element identity rejected");
+    var caret = new System.Drawing.Rectangle(-302, 121, 1, 22);
+    fake.Inspection = () => Task.FromResult<EditorEvidence?>(new EditorEvidence(new[] { 80 }, 7, box, true, caret));
+    var withPoint = (await focus.CaptureAsync())!;
+    Check(withPoint.CanPaste && withPoint.Anchor == caret && withPoint.IsCaret, "trusted UIA caret beats element bounds");
+    fake.Inspection = () => Task.FromResult<EditorEvidence?>(new EditorEvidence(new[] { 80 }, 7, box, false, caret));
+    var onlyBounds = (await focus.CaptureAsync())!;
+    Check(!onlyBounds.CanPaste && onlyBounds.Anchor == box && !onlyBounds.IsCaret, "untrusted editor only positions");
     fake.Inspection = () => Task.FromResult<EditorEvidence?>(Evidence(editable: false));
     var protectedTarget = (await focus.CaptureAsync())!;
     Check(!protectedTarget.CanPaste && protectedTarget.Anchor?.Left == 80, "blocked evidence can only position the panel");
@@ -57,10 +73,61 @@ internal static partial class Program
     queued.SetResult(Evidence());
     Check(await sending == PasteOutcome.Cancelled && fake.Sent == 1 && !live.CanPaste,
       "hook revoked session during asynchronous paste check");
+    await ChromiumRules();
+  }
+
+  private static async Task ChromiumRules()
+  {
+    var web = new Fake
+    {
+      Identity = new WindowIdentity(new IntPtr(1), new IntPtr(7), 4, 7, 25, "chrome",
+        EditorKind.Automation, null, false, chromium: true)
+    };
+    int reads = 0;
+    web.Inspection = () => Task.FromResult(++reads == 1 ? null : Evidence());
+    using var focus = web.Coordinator();
+    var first = (await focus.CaptureAsync())!;
+    Check(first.CanPaste && reads == 2, "browser retries one missing first result");
+    Check(await focus.TryPasteAsync(first, 24, () => true) == PasteOutcome.Sent &&
+      web.Sent == 1 && reads == 4, "browser requires two agreeing readings");
+    web.OnPause = ms =>
+    {
+      web.Inspection = () => Task.FromResult<EditorEvidence?>(Evidence(editable: false));
+      return Task.CompletedTask;
+    };
+    Check(await focus.TryPasteAsync(first, 24, () => true) == PasteOutcome.TargetChanged &&
+      web.Sent == 1, "delayed password or readonly update blocks dispatch");
+    reads = 0;
+    web.Inspection = () => { reads++; return Task.FromResult<EditorEvidence?>(Evidence(editable: false)); };
+    Check((await focus.CaptureAsync())?.CanPaste == false && reads == 1, "no retry of protected editor");
+    web.Inspection = () => Task.FromResult<EditorEvidence?>(Evidence());
+    var second = (await focus.CaptureAsync())!;
+    web.OnPause = ms => { web.ClipboardSequence++; return Task.CompletedTask; };
+    Check(await focus.TryPasteAsync(second, 24, () => true) == PasteOutcome.ClipboardChanged &&
+      web.Sent == 1, "new copy while waiting prevents delivery");
+    web.OnPause = ms => { focus.Cancel(); return Task.CompletedTask; };
+    var third = (await focus.CaptureAsync())!;
+    Check(await focus.TryPasteAsync(third, 25, () => true) == PasteOutcome.Cancelled &&
+      web.Sent == 1, "browser cancellation cannot send after returning");
   }
 
   private static async Task InspectionBudget()
   {
+    using var startup = new ManualResetEventSlim();
+    using var wait = new ManualResetEventSlim();
+    int visits = 0;
+    using var first = new EditorInspector(request =>
+    {
+      if (request == null) { startup.Set(); wait.Wait(1200); return null; }
+      Interlocked.Increment(ref visits);
+      return Evidence();
+    });
+    first.WarmUp();
+    Check(startup.Wait(800), "startup in progress");
+    var warm = first.InspectAsync(Window(EditorKind.Automation), 900, CancellationToken.None);
+    Check(!warm.IsCompleted && visits == 0, "first editor stays within initialization deadline");
+    wait.Set();
+    Check((await warm)?.Trusted == true && visits == 1, "first lookup follows warm-up");
     // 只用手工阻塞的替身，不调用系统 UI Automation 或访问外部窗口。
     using var entered = new ManualResetEventSlim(false);
     using var release = new ManualResetEventSlim(false);

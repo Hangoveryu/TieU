@@ -14,16 +14,18 @@
 
 正式回归不访问 WinSta0 交互桌面的剪贴板、前台或键鼠，不调用真实 UI Automation 或 SendInput。纯逻辑测试用替身提供 UIA 属性和结果，实际只有测试站中的标准 Edit 收到 `WM_PASTE`。定向消息返回成功也不足以证明任意外部应用已经插入内容。[窗口站说明](https://learn.microsoft.com/en-us/windows/win32/winstation/window-stations) · [WM_PASTE](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-paste) · [SendMessageTimeout](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw)
 
+2026-12-17 后续增加浏览器光标位置、异步可编辑性与首次初始化检查，Release 复测通过 126 项纯逻辑与 24 项隔离检查，另 30 次真实接收。独立的[实际前台验证](foreground.md)与[编辑区域测试](editors.md)使用不同夹具，分别标出接收、焦点和发送前判断。
+
 ## 正式实现与防误贴规则
 
 1. [全局键](../../src/TieU.Input/GlobalHotKey.cs) 使用独立的消息窗口和 `MOD_NOREPEAT`。解析支持 Ctrl、Alt、Shift、A–Z、0–9 和 F1–F24 的合理组合。保留普通输入、常用复制粘贴、Alt 数字快选、F12 等冲突键。默认值由应用层提供。新组合注册成功后才释放旧键，提交失败尝试撤销临时注册。消息须同时匹配生效的 ID 与组合。[RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)
 2. [定位和身份](../../src/TieU.Input/WindowsFocusSystem.cs) 在面板获取焦点前捕获根窗口、GUI 线程、进程创建时间和焦点句柄。进程名仅对外提供不带目录及扩展名的名称。不读取用户窗口标题、编辑器正文或输入值。窗口和输入框不可用、完整性级别无法核实或高于本进程、终端等风险宿主，均不授权自动回贴。普通 Edit 和识别出的 RichEdit 同时检查只读、密码样式和动态密码掩码。[光标与线程状态](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getguithreadinfo) · [密码掩码](https://learn.microsoft.com/en-us/windows/win32/controls/em-getpasswordchar)
-3. [补充识别](../../src/TieU.Input/EditorInspector.cs) 在非原生输入框使用独立 MTA 工作线程。只在原窗口为前台时查询焦点元素。核对 PID、原生句柄归属、Edit 或 Document 类型、区域、启用状态、键盘焦点、非密码、非只读和运行时标识，识别到终端类名时拒绝。控件未提供足够依据即回退仅复制。不尝试终止挂起的提供程序，已有查询未返回时不再积压新任务。这种情形可能暂时或持续影响其他需要 UIA 的窗口，原生 Edit 快速路径不受队列影响。[UIA 线程要求](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading)
+3. [补充识别](../../src/TieU.Input/EditorInspector.cs) 在非原生输入框使用独立 MTA 工作线程。只在原窗口为前台时查询焦点元素。核对 PID、原生句柄归属、Edit、Document 或通过[附加验证](editors.md)的浏览器可编辑段落类型、区域、启用状态、键盘焦点、非密码、非只读和运行时标识，识别到终端类名时拒绝。控件未提供足够依据即回退仅复制。不尝试终止挂起的提供程序，已有查询未返回时不再积压新任务。这种情形可能暂时或持续影响其他需要 UIA 的窗口，原生 Edit 快速路径不受队列影响。[UIA 线程要求](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading)
 4. [会话保护](../../src/TieU.Input/FocusCoordinator.cs) 保留 90 秒有效期，成功发送后续期。再次唤起、取消、关闭或原目标失效均撤销旧资格。候选存在时才使用[事件订阅](../../src/TieU.Input/WindowWatch.cs)，观察前台离开、原程序焦点变化和 HWND 销毁。固定面板切到无关窗口后，即使回到贴友也不能再次抢回旧目标。隐藏和锁屏仍需应用层调用 `Cancel()`。[WinEvent](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwineventhook)
 5. 用户选卡并写入剪贴板后，提交前校验会话、调用方有效性、剪贴板序列号、进程和焦点。前台只允许贴友自身或原目标。通过 `SetForegroundWindow` 最多尝试一次，拒绝、最小化或指向其他控件时停止。不使用模拟 Alt、线程输入绑定、强制切窗或还原最大化操作。原控件暂未收到焦点时短等。必要时再次核验 UIA 元素身份。原生编辑框使用定向消息，可信的非原生输入框使用一次完整 `SendInput`。结果不明或超时均不补发。[前台规则](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) · [SendInput 返回语义及权限](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 6. [面板布局](../../src/TieU.Input/PanelPlacement.cs) 先把光标所属窗口的逻辑坐标映射为物理像素。按锚点与屏幕的实际交集选屏。锚点无效或原屏已拔除且旧坐标与所有屏幕分离时，改用原窗口当前所在屏，再回退到鼠标所在屏。仅按目标 DPI 缩放尺寸和间距。依次考虑下、上、右、左，始终限制在工作区。[选屏依据](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-monitorfromrect) · [工作区坐标](https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-monitorinfo) · [高 DPI 指南](https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows)
 
-当前唤起识别预算为 76 毫秒。一次提交总预算 430 毫秒，包含等修饰键松开至多 180 毫秒、激活后等待原焦点至多 120 毫秒、再次 UIA 查询至多 90 毫秒和定向消息至多 110 毫秒。子阶段受剩余总预算限制，不能将上限简单相加。计时器和任务调度可能晚于预计时刻，发送前按截止时间再判断。外部窗口或剪贴板仍可能在最终检查与系统处理消息之间更改，系统没有跨进程原子提交保证。
+当前唤起识别预算为 92 毫秒，初始化占用的时间也算在内。一次提交总预算 430 毫秒，包含等修饰键松开至多 180 毫秒、激活后等待原焦点至多 120 毫秒、再次 UIA 查询至多 90 毫秒和定向消息至多 110 毫秒。对 Chromium 还要求间隔 96 毫秒再次复核，这次查询至多 155 毫秒。子阶段受剩余总预算限制，不能将上限简单相加。计时器和任务调度可能晚于预计时刻，发送前按截止时间再判断。外部窗口或剪贴板仍可能在最终检查与系统处理消息之间更改，系统没有跨进程原子提交保证。
 
 | `PasteOutcome` | 调用方应如何解释 |
 |---|---|

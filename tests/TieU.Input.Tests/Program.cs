@@ -15,6 +15,7 @@ internal static partial class Program
     {
       if (args.Length == 1 && args[0] == "--private") return PrivateStation();
       if (args.Length == 1 && args[0] == "--private-notepad") return PrivateNotepad();
+      if (args.Length == 1 && args[0] == "--editor-focus") return EditorProbe();
       if (args.Length != 0) return 2;
       ManagedChecks().GetAwaiter().GetResult();
       return 0;
