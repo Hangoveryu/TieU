@@ -18,7 +18,7 @@
     <NuGetAuditMode>all</NuGetAuditMode>
     <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.config</RestoreConfigFile>
     <RepositoryRoot>$(MSBuildThisFileDirectory)</RepositoryRoot>
-    <Version>2.0.3</Version>
+    <Version>2.0.4</Version>
     <Product>贴友 TieU</Product>
     <Company>TieU</Company>
     <Authors>TieU contributors</Authors>
