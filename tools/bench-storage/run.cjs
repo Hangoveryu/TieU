@@ -15,22 +15,15 @@ const runs = quick ? 1 : 5
 const ROOT = path.resolve(__dirname, '..', '..')
 const BIN = path.resolve(__dirname, 'bin', 'Release', 'net48')
 const EXE = path.join(BIN, 'TieU.Storage.Bench.exe')
-const archived = path.join(__dirname, 'obj', 'legacy')
-const fixtureRoot = fs.existsSync(archived) ? archived : ROOT
-const storeFile = path.join(fixtureRoot, 'src', 'main', 'store.js')
-const sqlJs = path.join(fixtureRoot, 'node_modules', 'sql.js')
+const { storeFile, wasmDir, sqlVersion, commit } = require('../bench-legacy/fixture.cjs')
 const hash = data => createHash('sha256').update(data).digest('hex')
 assert.equal(process.cwd(), ROOT, '请从项目根目录执行')
 assert.equal(fs.realpathSync(BIN), BIN)
-assert.equal(fs.realpathSync(fixtureRoot), fixtureRoot)
 assert.equal(hash(fs.readFileSync(path.join(BIN, 'sqlite3.dll'))), '1f6993a4eb45403b6bf7145a1f08193634aea21b69b84ee8ce5ce2861e7ac94d')
-assert.equal(hash(fs.readFileSync(storeFile, 'utf8').replaceAll('\r\n', '\n')),
-  '3ad3c982334d7208607b3e74fc6725fe63384af9b9c301665057391c4e15aa30')
-assert.equal(require(path.join(sqlJs, 'package.json')).version, '1.14.1')
 const legacy = require(storeFile)
 
 async function fixture(dir, size) {
-  const db = await legacy.init(dir, path.join(sqlJs, 'dist'))
+  const db = await legacy.init(dir, wasmDir)
   const statement = db.prepare(
     'INSERT INTO clips(id,type,content,image_path,thumb_path,content_hash,created_at,pinned) VALUES(?,?,?,?,?,?,?,?)'
   )
@@ -151,8 +144,7 @@ async function main() {
     startedAt: new Date().toISOString(),
     framework: '.NET Framework 4.8', configuration: 'Release x64',
     sqlite: '3.55.0', microsoftDataSqliteCore: '10.0.16', providerSqlite3: '3.0.5',
-    fixtureNode: process.version, fixtureSqlJs: require(path.join(sqlJs, 'package.json')).version,
-    fixtureCommit: 'd6cae31f4850f3f2c432f8dcd963462d97445293',
+    fixtureNode: process.version, fixtureSqlJs: sqlVersion, fixtureCommit: commit,
     storageAssemblySha256: hash(fs.readFileSync(path.join(BIN,'TieU.Storage.dll'))),
     host: { os: os.type(), release: os.release(), cpu: os.cpus()[0].model.trim(), ramBytes: os.totalmem() },
     syntheticNow: new Date(NOW).toISOString(), runs, cases: []

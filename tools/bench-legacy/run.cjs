@@ -7,17 +7,14 @@ const path = require('node:path')
 const { SIZES, NOW, DAY, row, writePair, sandbox } = require('./workload.cjs')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const WASM = path.join(ROOT, 'node_modules', 'sql.js', 'dist')
-const STORE_HASH = '3ad3c982334d7208607b3e74fc6725fe63384af9b9c301665057391c4e15aa30'
 const args = process.argv.slice(2)
 assert.equal(process.cwd(), ROOT, '请从项目根目录执行')
 assert.ok(args.length === 0 || (args.length === 1 && ['--quick', '--write'].includes(args[0])))
 const quick = args.includes('--quick')
 const runs = quick ? 1 : 5
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
-const sourceHash = sha256(fs.readFileSync('src/main/store.js', 'utf8').replaceAll('\r\n', '\n'))
-assert.equal(sourceHash, STORE_HASH, '只运行旧版 1.0.2 Store，请按 README 复原源文件')
-const store = require('../../src/main/store')
+const { storeFile, sqlEntry, wasmDir, version, sqlVersion, sourceHash } = require('./fixture.cjs')
+const store = require(storeFile)
 const { probes } = require('./probes.cjs')
 
 async function isolated(fn) {
@@ -40,7 +37,7 @@ async function isolated(fn) {
 }
 
 async function seed(dir, size) {
-  const db = await store.init(dir, WASM)
+  const db = await store.init(dir, wasmDir)
   const insert = db.prepare(
     'INSERT INTO clips(id,type,content,image_path,thumb_path,content_hash,created_at,pinned) VALUES(?,?,?,?,?,?,?,?)'
   )
@@ -96,7 +93,7 @@ async function scenario(size, dir, token) {
   const { expired, expiredPairs, textBytes, imageBytes } = await seed(dir, size)
   const file = path.join(dir, 'clipboard.db')
   const snapshot = fs.readFileSync(file)
-  const SQL = await require('sql.js')()
+  const SQL = await require(sqlEntry)()
   const trials = []
   let afterBytes
   for (let index = 0; index < runs; index++) {
@@ -136,14 +133,14 @@ async function scenario(size, dir, token) {
 async function main() {
   const report = {
     startedAt: new Date().toISOString(),
-    version: require('../../package.json').version,
+    version,
     storeSha256LF: sourceHash,
     node: process.version,
-    sqlJs: require('../../node_modules/sql.js/package.json').version,
+    sqlJs: sqlVersion,
     host: { os: os.type(), release: os.release(), arch: os.arch(), cpu: os.cpus()[0].model.trim(),
       logicalCpus: os.cpus().length, ramBytes: os.totalmem() },
     syntheticNow: new Date(NOW).toISOString(),
-    runs, probes: await isolated(dir => probes(dir, WASM)), cases: []
+    runs, probes: await isolated(dir => probes(dir, wasmDir)), cases: []
   }
   for (const size of quick ? [100] : SIZES) {
     report.cases.push(await isolated((dir, token) => scenario(size, dir, token)))

@@ -1,0 +1,14 @@
+{
+  "commit": "d6cae31f4850f3f2c432f8dcd963462d97445293",
+  "sources": {
+    "package.json": "e9c60a1642ae313865bdba35caaef6c36e4a800ce90c6793c711153bc75c71f1",
+    "package-lock.json": "274f5f76e29d954dce5ffe5e7dce1afdb2077dff2197b8fff7e4bb55316aed44",
+    "src/main/store.js": "3ad3c982334d7208607b3e74fc6725fe63384af9b9c301665057391c4e15aa30",
+    "src/main/autoclean.js": "7a80738735c45b721befda68add423f0c9eccedd1ef126c0709c91ec8a246bf4"
+  },
+  "dependency": {
+    "node_modules/sql.js/package.json": "4c661e7817ffe4076bcc3f79f3a8085cb0a87685e6c21d50fd203a85b0c80bc2",
+    "node_modules/sql.js/dist/sql-wasm.js": "77d6435bac506af0e3c59636dce9d22b1b14156348bc327f41a1577f3212360f",
+    "node_modules/sql.js/dist/sql-wasm.wasm": "438c88f666dc054ce4e9395f80fe9db4218b1a3c379960454880f048a7898aed"
+  }
+}

@@ -4,12 +4,12 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { performance } = require('node:perf_hooks')
 const { SIZES, NOW, QUERIES, row, writePair, sandbox } = require('./workload.cjs')
+const { storeFile, autocleanFile, wasmDir } = require('./fixture.cjs')
 
 async function measure({ name, nonce, size, expired, expiredImages }) {
   const dir = sandbox(name)
   assert.ok(SIZES.includes(size))
   assert.equal(fs.readFileSync(path.join(dir, 'nonce'), 'utf8'), nonce)
-  const wasm = path.resolve('node_modules', 'sql.js', 'dist')
   const ms = {}
   const rssBytes = { before: process.memoryUsage.rss() }
   function time(key, fn) {
@@ -25,9 +25,9 @@ async function measure({ name, nonce, size, expired, expiredImages }) {
   let now = NOW
   Date.now = () => now
   const start = performance.now()
-  const store = require('../../src/main/store')
-  const autoclean = require('../../src/main/autoclean')
-  const db = await store.init(dir, wasm)
+  const store = require(storeFile)
+  const autoclean = require(autocleanFile)
+  const db = await store.init(dir, wasmDir)
   const opened = performance.now()
   autoclean.run()
   const cleaned = performance.now()

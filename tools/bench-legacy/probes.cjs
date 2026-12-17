@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const store = require('../../src/main/store')
-const autoclean = require('../../src/main/autoclean')
+const { storeFile, autocleanFile } = require('./fixture.cjs')
+const store = require(storeFile)
+const autoclean = require(autocleanFile)
 const { png } = require('./workload.cjs')
 
 // 故障只注入当前进程内对本次合成库的单个 fs 调用，不更改系统权限或磁盘状态。

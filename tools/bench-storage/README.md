@@ -25,22 +25,13 @@ foreach ($project in 'tests\TieU.Storage.Tests\TieU.Storage.Tests.csproj', 'tool
 
 ## 准备合成输入
 
-若项目根目录仍有旧 `src/main/store.js` 和 `node_modules/sql.js`，可直接使用。需要从历史恢复时，首次执行以下命令。工具优先加载 `tools/bench-storage/obj/legacy/` 下的隔离副本，核对 Store 摘要和 sql.js 版本后才运行。无需切换分支、安装 Electron 或将旧版文件放回新项目源码目录。
+两套基准共用 [旧版模块准备脚本](../bench-legacy/README.md#准备冻结的旧版模块)。在当前项目根目录执行一次。首次准备会从 Git 提交 `d6cae31f4850f3f2c432f8dcd963462d97445293` 提取四份固定文件，核对摘要，在独立的新目录中仅还原 sql.js 1.14.1。已准备好的目录可离线复核。
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-$work = Join-Path (Get-Location) 'tools\bench-storage\obj'
-$legacy = Join-Path $work 'legacy'
-$archive = Join-Path $work 'legacy.zip'
-if ((Test-Path -LiteralPath $legacy) -or (Test-Path -LiteralPath $archive)) { throw "请选择未占用的夹具目录。" }
-New-Item -Path $work -ItemType Directory -Force | Out-Null
-git archive --format=zip --output $archive d6cae31f4850f3f2c432f8dcd963462d97445293 -- package.json package-lock.json src/main/store.js
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Expand-Archive -LiteralPath $archive -DestinationPath $legacy
-$env:npm_config_cache = Join-Path $work 'npm-cache'
-npm.cmd ci --prefix $legacy --omit=dev --ignore-scripts --no-fund --no-audit
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+pwsh -NoProfile -File tools/bench-legacy/prepare.ps1
 ```
+
+[fixture.cjs](../bench-legacy/fixture.cjs) 只接受 `out/legacy-store/` 中经内容和路径校验的模块。不会从根目录或历史 `obj/legacy/` 缓存加载旧版文件。所有旧版模块校验均在生成样本前完成，不计入 C# 开库、迁移或交互耗时。
 
 ## 采样
 

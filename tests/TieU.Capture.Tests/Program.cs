@@ -19,7 +19,7 @@ internal static class Program
 {
   private static int _checks;
   private static string _lab = "";
-  private static readonly byte[] Icon = File.ReadAllBytes("assets/icon.png");
+  private static readonly byte[] Icon = File.ReadAllBytes("assets/tieu-2/icon-256.png");
   // Hand-built 1x1 APNG. A red default frame, a blue second frame and an unrelated tEXt chunk.
   private static readonly byte[] Animated = Convert.FromBase64String(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAG3RFWHRDb21tZW50AFNZTlRIRVRJQy1URVNULU9OTFnfN8cz" +

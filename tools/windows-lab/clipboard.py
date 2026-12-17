@@ -14,7 +14,7 @@ def run_private():
     station.verify()
     work = station.lab / (station.station_name() + "-exchange")
     work.mkdir()
-    data = (station.root / "assets/icon.png").read_bytes()
+    data = (station.root / "assets/tieu-2/icon-256.png").read_bytes()
     raw = io.BytesIO()
     Image.new("RGB", (321, 137), "#6A4D33").save(raw, format="BMP")
     dib = raw.getvalue()[14:]
