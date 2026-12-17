@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <ProjectReference Include="../../src/TieU.Input/TieU.Input.csproj" />
+    <ProjectReference Include="../../src/TieU.Capture/TieU.Capture.csproj" />
+    <Compile Include="../../tools/foreground-lab/ClipboardLease.cs" Link="ClipboardLease.cs" />
+  </ItemGroup>
+</Project>
