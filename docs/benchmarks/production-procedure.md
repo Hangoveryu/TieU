@@ -2,7 +2,7 @@
 
 **2026-12-17 复测通过。** 正式版使用当前已提升会话、项目内独立空路径，先预检再显式执行。共启动并等待 3 个进程，首次安装、再次覆盖、卸载均通过，原件与两处链接身份成立，登记和快捷方式回到不存在，临时目录清理完成。未启动交互向导和用户资料。见[验收与限制](../验收记录.md)。
 
-适用于贴友 2.0.0、Windows x64、PowerShell 7.4 及以上版本。入口为 [Test-Production.ps1](../../tools/install-lab/Test-Production.ps1)。脚本默认只读，实装必须显式加 `-Execute`。
+当前脚本适用于贴友 2.0.1、Windows x64、PowerShell 7.4 及以上版本，见[最新版验证](../2.0.1验收.md)。入口为 [Test-Production.ps1](../../tools/install-lab/Test-Production.ps1)。脚本默认只读，实装必须显式加 `-Execute`。
 
 ## 执行前
 

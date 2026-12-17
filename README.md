@@ -1,8 +1,10 @@
 # 贴友 TieU
 
-**在原输入框找回刚刚复制的内容。** 贴友是 Windows 本地剪贴板管理器。按 `Ctrl+Shift+Z` 在输入位置附近打开面板，键入几个字，按 `Enter` 使用选中记录。固定面板后可连续贴回同一位置。无法确认目标时会保留复制结果，避免向不确定的窗口发送按键。
+**在原输入框找回刚刚复制的内容。** 贴友是 Windows 本地剪贴板管理器。按 `Alt+C` 在鼠标指针附近打开面板，键入几个字，按 `Enter` 使用选中记录。固定面板后可连续贴回同一位置。无法确认目标时会保留复制结果，避免向不确定的窗口发送按键。
 
-[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [2.0.0 更新说明](docs/版本更新.md) · [验证与限制](docs/验收记录.md) · [性能对照](docs/新旧性能对比.md)
+[下载 Windows 安装包](https://github.com/Hangoveryu/TieU/releases/download/v2.0.1/tieu-setup-2.0.1-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.0.1/tieu-portable-2.0.1-x64.zip) · [版本与校验文件](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.1)
+
+[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [2.0.1 更新说明](docs/版本更新.md) · [验证与限制](docs/2.0.1验收.md) · [性能对照](docs/新旧性能对比.md)
 
 <img src="docs/screens/list.png" width="350" alt="浅色面板中的置顶内容、截图与最近文字"> <img src="docs/screens/night.png" width="350" alt="深色面板，选中一幅截图">
 
@@ -10,6 +12,7 @@
 
 | 要做的事 | 操作 |
 |---|---|
+| 切换到 Win+V | 设置 → 常规 → 用 Win+V 唤起贴友。开启后暂停原键，关闭时恢复。退出贴友后 Win+V 回归系统，Windows 历史与同步设置不变 |
 | 找回刚才的文字 | 唤起后直接打字。用方向键选择，按 Enter 回贴，Ctrl+C 仅复制 |
 | 取列表前九条 | 按住 Alt，按主键盘 1 到 9，松开 Alt 执行 |
 | 临时改写或查看大图 | F2 打开预览，Ctrl+Enter 使用编辑结果。图片可缩放或另存 PNG |
@@ -21,9 +24,9 @@
 
 ## 安装和迁移
 
-开发分支面向 Windows 10 / 11 x64，使用系统 .NET Framework 4.8。仓库不附带安装包。构建后运行 `release/tieu-setup-2.0.0-x64.exe`，或完整解压 `release/tieu-portable-2.0.0-x64.zip` 到本地可写目录并运行 `TieU.exe`。便携版保留 `portable.flag`，不提供登录启动。
+适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.1) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
 
-1.0.2 用户请先退出旧版并备份整个 `%APPDATA%\history-clipboard`。两代程序使用不同安装位置。在「设置 → 数据 → 导入旧版或备份」选择 `clipboard.db`，同时保留旁边的原图目录。详见[迁移与回退](docs/用户使用手册.md#升级备份与回退)。不要同时启动两代程序。新版卸载保留本地数据。
+无需旧记录可直接使用。若要导入 1.0.2 历史，请先退出旧版并备份整个 `%APPDATA%\history-clipboard`。两代程序使用不同安装位置。在「设置 → 数据 → 导入旧版或备份」选择 `clipboard.db`，同时保留旁边的原图目录。详见[迁移与回退](docs/用户使用手册.md#升级备份与回退)。不要同时启动两代程序。新版卸载保留本地数据。
 
 ## 源码和验证
 
