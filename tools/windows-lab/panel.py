@@ -3,12 +3,14 @@
 import time
 from pathlib import Path
 
+import win32clipboard as cb
 import win32event
 import win32gui
 import win32process
 
 import station
 import desktop
+from clipboard import put_files
 
 
 def test_panel():
@@ -28,6 +30,17 @@ def test_panel():
                 raise TimeoutError("WPF test timed out")
             if index < 5 and (folder / f"privacy-{index}").is_file():
                 desktop.put(f"隔离面板测试内容-{index}", owner)
+                index += 1
+            elif index == 5 and (folder / "privacy-5").is_file():
+                station.verify()
+                image = (station.root / "assets/tieu-2/icon-64.png").read_bytes()
+                cb.OpenClipboard(owner)
+                try:
+                    cb.EmptyClipboard()
+                    put_files()
+                    cb.SetClipboardData(cb.RegisterClipboardFormat("PNG"), image)
+                finally:
+                    cb.CloseClipboard()
                 index += 1
         if win32process.GetExitCodeProcess(handle):
             raise RuntimeError("WPF test failed")

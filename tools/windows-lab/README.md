@@ -17,6 +17,8 @@ python -X utf8 tools/windows-lab/desktop.py
 
 ## 2.0 消息与格式
 
+2.0.4 增加图片附带文件列表的采集回归。`python -B -X utf8 tools/windows-lab/clipboard.py` 使用 Win32 发送端，加 `--qt` 后由 PyQt5 提供其中一份图片和本地文件 URL 的组合。文件名均为合成值，不创建文件。检查延迟渲染时未请求文件列表、私密组合未请求图片、允许的图片只记录一次。`panel.py` 另用独立历史库验证原图和预览。
+
 2.0.3 另提供可选的 `python -B -X utf8 tools/windows-lab/qt-images.py`。先完成 Release 构建。仅测试环境需要 PyQt5 和 pywin32。用私有站的合成图片比较立即粘贴和等待读取线程释放剪贴板的行为，校验收到的图片数量和像素。焦点和发键边界由替身控制，只有自建 QTextEdit 接收 Qt 本地按键事件。详见[图片回贴验证](../../docs/2.0.3图片回贴验证.md)。
 
 构建 Release 版 tests/TieU.Capture.Tests 后，从项目根执行 `python -X utf8 tools/windows-lab/clipboard.py`。测试进程对窗口站名进行二次验证。Python 发送端使用专用窗口拥有合成数据，检查 2.0 发出的文本、图片、隐私格式和取消行为。测试程序不会在交互站读写剪贴板。不会打开或修改任何真实数据库。纯解析用例可以直接运行无参数的 TieU.Capture.Tests.exe。

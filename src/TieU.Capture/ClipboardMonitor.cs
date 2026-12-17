@@ -209,8 +209,7 @@ public sealed class ClipboardMonitor : IDisposable
     string source = AppName(owner);
     string foreground = AppName(GetForegroundWindow());
     // Even reading a privacy format via GetClipboardData may trigger delayed rendering.
-    if (policy.Blocks(source, foreground) || IgnoreByFormat()) return null;
-    if (_stopped || policy != _policy || owner != GetClipboardOwner()) return null;
+    if (policy.Blocks(source, foreground)) return null;
     if (source.Length == 0) source = foreground;
     if (!policy.RememberSource) source = string.Empty;
 
@@ -221,7 +220,9 @@ public sealed class ClipboardMonitor : IDisposable
       else if (IsClipboardFormatAvailable(DibV5)) format = DibV5;
       else if (IsClipboardFormatAvailable(Dib)) format = Dib;
     }
-    if (format == 0)
+    bool hasImage = format != 0;
+    if (IgnoreByFormat(hasImage) || _stopped || policy != _policy || owner != GetClipboardOwner()) return null;
+    if (!hasImage)
     {
       if (checkedOwner.HasValue || !IsClipboardFormatAvailable(UnicodeText)) return null;
       format = UnicodeText;
@@ -237,7 +238,7 @@ public sealed class ClipboardMonitor : IDisposable
       format == Png ? ImageCodec.MaxPng : ImageCodec.MaxDib;
     var payload = ReadBlock(format, limit, BufferLimit - Volatile.Read(ref _bytes));
     // A delayed render can change the sequence. Never keep a clipboard handle beyond this lock.
-    if (_stopped || policy != _policy || owner != GetClipboardOwner() || IgnoreByFormat()) return null;
+    if (_stopped || policy != _policy || owner != GetClipboardOwner() || IgnoreByFormat(hasImage)) return null;
     _seen = GetClipboardSequenceNumber();
     if (payload == null || payload.Length == 0) return null;
     return new Packet(payload, format, policy, source, timestamp);
@@ -245,14 +246,23 @@ public sealed class ClipboardMonitor : IDisposable
 
   private sealed class QueueFullException : Exception { }
 
-  private static bool IgnoreByFormat()
+  private static bool IgnoreByFormat(bool hasImage)
   {
-    if (IsClipboardFormatAvailable(Exclude) || IsClipboardFormatAvailable(Ignore) ||
-        IsClipboardFormatAvailable(Files)) return true;
-    if (!IsClipboardFormatAvailable(History)) return false;
+    if (IsClipboardFormatAvailable(Exclude) || IsClipboardFormatAvailable(Ignore)) return true;
+    // Chat clients can offer both pixels and a file list for one picture. Never request
+    // CF_HDROP itself, open a file or fall back to saving its accompanying path as text.
+    bool files = IsClipboardFormatAvailable(Files);
+    if (files && !hasImage) return true;
     // An opt-out or malformed opt-in takes precedence over all other formats.
-    var block = ReadBlock(History, 64);
-    return block == null || block.Length < 4 || BitConverter.ToUInt32(block, 0) != 1;
+    if (IsClipboardFormatAvailable(History))
+    {
+      var block = ReadBlock(History, 64);
+      if (block == null || block.Length < 4 || BitConverter.ToUInt32(block, 0) != 1) return true;
+    }
+    if (!files || !IsClipboardFormatAvailable(PreferredDropEffect)) return false;
+    var effect = ReadBlock(PreferredDropEffect, 64);
+    const uint copy = 1, move = 2;
+    return effect == null || effect.Length < 4 || (BitConverter.ToUInt32(effect, 0) & (copy | move)) != copy;
   }
 
   private static byte[]? ReadBlock(uint format, int limit, int available = int.MaxValue)
@@ -278,7 +288,9 @@ public sealed class ClipboardMonitor : IDisposable
   {
     int end = 0;
     while (end + 1 < bytes.Length && (bytes[end] != 0 || bytes[end + 1] != 0)) end += 2;
-    if (end == 0 || end / 2 > MaxTextLength || end + 1 >= bytes.Length) return null;
+    // A terminated empty caption is valid for a picture. Unreadable captions must
+    // still fail the privacy check, and empty text alone is never a history item.
+    if (end / 2 > MaxTextLength || end + 1 >= bytes.Length) return null;
     return new UnicodeEncoding(false, false, true).GetString(bytes, 0, end);
   }
 
@@ -294,7 +306,7 @@ public sealed class ClipboardMonitor : IDisposable
         if (packet.Format == UnicodeText)
         {
           text = ReadText(packet.Payload);
-          if (text == null || packet.Policy.IsSensitive(text)) continue;
+          if (text == null || text.Length == 0 || packet.Policy.IsSensitive(text)) continue;
         }
         else
         {

@@ -1,6 +1,8 @@
 """Cross-process delivery tests. A real listener and Python sender share only this private station."""
 
 import io
+import struct
+import sys
 import time
 import win32clipboard as cb
 import win32con as flags
@@ -10,8 +12,27 @@ from PIL import Image
 import station
 
 
+def put_files(effect=None):
+    station.verify()
+    # DROPFILES with one synthetic Unicode name. No file is created.
+    names = ("C:\\TieULab\\合成样本.png\0\0").encode("utf-16-le")
+    cb.SetClipboardData(flags.CF_HDROP, struct.pack("<IiiII", 20, 0, 0, 0, 1) + names)
+    if effect is not None:
+        cb.SetClipboardData(cb.RegisterClipboardFormat("Preferred DropEffect"), struct.pack("<I", effect))
+
+
 def run_private():
     station.verify()
+    qt = None
+    if sys.argv[1:] == ["--qt"]:
+        from PyQt5.QtCore import QMimeData, QUrl, qVersion
+        from PyQt5.QtGui import QImage
+        from PyQt5.QtWidgets import QApplication
+
+        qt = QApplication([])
+        print("Qt sender", qVersion(), qt.platformName())
+    elif sys.argv[1:]:
+        raise ValueError("Only --qt is supported")
     work = station.lab / (station.station_name() + "-exchange")
     work.mkdir()
     data = (station.root / "assets/tieu-2/icon-256.png").read_bytes()
@@ -35,10 +56,13 @@ def run_private():
 
     def owner(hwnd, message, wparam, lparam):
         nonlocal slow_next, slow_count
-        if message == 0x0305 and wparam in (history, png):  # WM_RENDERFORMAT
+        if message == 0x0305 and wparam in (history, png, flags.CF_HDROP):  # WM_RENDERFORMAT
             station.verify()
             requested.append(wparam)
-            cb.SetClipboardData(wparam, bytes(4) if wparam == history else data)
+            if wparam == flags.CF_HDROP:
+                put_files()
+            else:
+                cb.SetClipboardData(wparam, bytes(4) if wparam == history else data)
             return 0
         if message == 0x0307 and slow_next:  # WM_DESTROYCLIPBOARD
             slow_next = False
@@ -57,11 +81,13 @@ def run_private():
         window_class.hInstance, None
     )
 
-    def put(text=None, fmt=None, img=None, delayed=None):
+    def put(text=None, fmt=None, img=None, delayed=None, files=False, effect=None):
         station.verify()
         cb.OpenClipboard(sender)
         try:
             cb.EmptyClipboard()
+            if files:
+                put_files(effect)
             if fmt:
                 cb.SetClipboardData(fmt, bytes(4))
             if text is not None:
@@ -98,6 +124,51 @@ def run_private():
             put("验证码 3421", delayed=png)
         elif name == "verify_delayed":
             require(not requested, "blocked owner or mixed secret triggered rendering")
+        elif name == "files_dib" and qt:
+            # Let Qt choose the Windows formats and lazily render its own image.
+            payload = QMimeData()
+            payload.setUrls([QUrl.fromLocalFile("C:/TieULab/synthetic.png")])
+            picture = QImage(321, 137, QImage.Format_RGB32)
+            picture.fill(0xFF6A4D33)
+            payload.setImageData(picture)
+            qt.clipboard().setMimeData(payload)
+            require(cb.IsClipboardFormatAvailable(flags.CF_HDROP), "missing file companion")
+            require(cb.IsClipboardFormatAvailable(flags.CF_DIB), "missing bitmap")
+            print("Qt CF_HDROP=True CF_DIB=True PNG=" + str(bool(cb.IsClipboardFormatAvailable(png))))
+        elif name == "files_dib":
+            put(files=True, img=flags.CF_DIB)
+        elif name == "files_png":
+            put("synthetic name", files=True, img=png, effect=1)
+        elif name == "empty_caption":
+            put("", img=png)
+        elif name == "empty_text":
+            put("")
+        elif name == "files_only":
+            put(files=True)
+        elif name == "files_text":
+            put("synthetic name", files=True)
+        elif name == "files_move":
+            put(files=True, effect=2, delayed=png)
+        elif name == "files_copy_move":
+            put(files=True, effect=3, delayed=png)
+        elif name == "files_ignored":
+            put(files=True, fmt=ignored, delayed=png)
+        elif name == "files_private":
+            put(files=True, fmt=excluded, delayed=png)
+        elif name == "files_history":
+            put(files=True, fmt=history, delayed=png)
+        elif name == "files_secret":
+            put("验证码 3421", files=True, delayed=png)
+        elif name == "files_disabled":
+            put("synthetic name", files=True, delayed=png)
+        elif name == "files_excluded":
+            put(files=True, delayed=png)
+        elif name == "deferred_files":
+            put(img=png, delayed=flags.CF_HDROP)
+        elif name == "deferred_image":
+            put(files=True, delayed=png)
+        elif name == "verify_requests":
+            require(requested == [png], "unexpected rendering of a file list or blocked image")
         elif name in ("mixed_regular", "mixed_no_dib", "mixed_no_png"):
             put("regular", img=png if name == "mixed_no_png" else flags.CF_DIB)
         elif name == "optout_even_unprotected":
@@ -181,6 +252,8 @@ def run_private():
         while (
             win32process.GetExitCodeProcess(handle) == 259 and time.perf_counter() < end
         ):
+            if qt:
+                qt.processEvents()
             win32gui.PumpWaitingMessages()
             for signal in work.glob("*.request"):
                 done = signal.with_suffix(".done")

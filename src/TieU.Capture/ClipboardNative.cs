@@ -9,6 +9,7 @@ internal static class ClipboardNative
   internal const int UpdateMessage = 0x031D;
   internal const uint UnicodeText = 13, Dib = 8, DibV5 = 17, Files = 15;
   internal static readonly uint Png = Format("PNG");
+  internal static readonly uint PreferredDropEffect = Format("Preferred DropEffect");
   internal static readonly uint Ignore = Format("Clipboard Viewer Ignore");
   internal static readonly uint Exclude = Format("ExcludeClipboardContentFromMonitorProcessing");
   internal static readonly uint History = Format("CanIncludeInClipboardHistory");

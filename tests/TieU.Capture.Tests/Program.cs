@@ -213,6 +213,8 @@ internal static class Program
     const string original = "  \r\n中文\t😊  ";
     Check(ClipboardMonitor.ReadText(Encoding.Unicode.GetBytes(original + "\0padding")) == original, "unicode bounds");
     Check(ClipboardMonitor.ReadText(new byte[] { 0 }) == null, "no terminator");
+    Check(ClipboardMonitor.ReadText(new byte[] { 0, 0 }) == string.Empty, "valid empty caption");
+    Check(ClipboardMonitor.ReadText(new byte[] { 65, 0 }) == null, "unterminated caption stays unreadable");
     Invalid(() => ClipboardMonitor.ReadText(new byte[] { 0, 0xd8, 0, 0 }), "bad surrogate");
     var image = ImageCodec.FromPng(Icon);
     Check(image.Width == 256 && image.Height == 256 && image.Png.SequenceEqual(Icon), "preserve PNG");
@@ -398,6 +400,36 @@ internal static class Program
     await Step("optout_even_unprotected");
     await Task.Delay(140);
     Check(seen.Count == 30, "opt-out markers cannot be disabled");
+    monitor.Configure(new CapturePolicy());
+    await Expect("files_dib", 31);
+    Check(seen.Last().Image is { Width: 321, Height: 137 } && seen.Last().Text == null,
+      "a file list must not suppress the accompanying bitmap");
+    Check(Pixels(ImageCodec.Decode(seen.Last().Image!.Png)).Take(4).SequenceEqual(new byte[] { 51, 77, 106, 255 }),
+      "pixels from the bitmap, not a file icon");
+    await Expect("files_png", 32);
+    Check(seen.Last().Image?.Png.SequenceEqual(Icon) == true && seen.Last().Text == null,
+      "keep the PNG without recording the file name");
+    await Expect("empty_caption", 33);
+    Check(seen.Last().Image?.Png.SequenceEqual(Icon) == true, "a valid empty caption permits the image");
+    foreach (var name in new[] { "empty_text", "files_only", "files_text", "files_move", "files_copy_move",
+      "files_private", "files_history", "files_ignored", "files_secret" })
+      await Step(name);
+    await Task.Delay(140);
+    Check(seen.Count == 33, "no text fallback, move, opt-out or protected image");
+    monitor.Configure(new CapturePolicy(captureImages: false));
+    await Step("files_disabled");
+    await Task.Delay(140);
+    Check(seen.Count == 33, "disabled images never turn a file list into a text record");
+    monitor.Configure(new CapturePolicy(excluded: seen.First().Source));
+    await Step("files_excluded");
+    await Task.Delay(140);
+    Check(seen.Count == 33, "excluded image owner stays blocked");
+    monitor.Configure(new CapturePolicy());
+    await Expect("deferred_files", 34);
+    await Expect("deferred_image", 35);
+    await Step("verify_requests");
+    Check(seen.Skip(33).All(item => item.Image?.Png.SequenceEqual(Icon) == true && item.Text == null),
+      "deferred file list stays unread, deferred image captured once");
     Check(await ClipboardWriter.WriteImageAsync(hwnd, Animated, () => true) != 0, "publish safe static frame");
     await Step("check_animation");
     await Step("slow_owner");
@@ -414,7 +446,7 @@ internal static class Program
     monitor.Dispose();
     await Step("after_close");
     await Task.Delay(140);
-    Check(seen.Count == 30, "stopped");
+    Check(seen.Count == 35, "stopped");
     Log("Private delivery: 20/20 ordered, image/text/markers/pause/close passed.");
   }
 }

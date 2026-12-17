@@ -1,11 +1,14 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using TieU.Capture;
+using TieU.Desktop.History;
 using TieU.Desktop.Services;
 using TieU.Storage;
 
@@ -86,6 +89,29 @@ internal static partial class Program
       "fresh real capture after resume uses new policy");
     Check(Directory.GetFiles(session.Files.Backups, "*.sqlite3").Length == 1, "one controlled backup");
     Log.WriteLine("PASS private clipboard, queued privacy changes, backup controls and resume");
+    var images = new ClipQuery { Filter = ClipFilter.Image };
+    int before = await data.Run(s => s.Count(images));
+    Request(5);
+    timeout = DateTime.UtcNow.AddSeconds(4);
+    while (DateTime.UtcNow < timeout && await data.Run(s => s.Count(images)) == before) await Task.Delay(40);
+    var photos = await data.Run(s => s.Find(images));
+    Check(photos.Count == before + 1, "one new image saved despite accompanying file list");
+    var photo = photos.Single(item => item.Width == 64 && item.Height == 64);
+    var original = await data.Run(s => s.Get(photo.Id));
+    Check(original is { Source: "", Text: null, Png: not null } &&
+      original.Png.SequenceEqual(File.ReadAllBytes(@"assets\tieu-2\icon-64.png")), "image bytes, no path or source");
+    await Click(panel.Back);
+    await panel.ReloadAsync();
+    var row = panel.History.Items.Cast<ClipRow>().Single(r => r.Item?.Id == photo.Id);
+    await Until(() => row.Thumbnail?.PixelWidth == 64, "newly captured thumbnail visible");
+    panel.History.SelectedIndex = row.Index;
+    await Click(panel.PreviewButton);
+    await Until(() => panel.Preview.Picture.Source is BitmapSource { PixelWidth: 64, PixelHeight: 64 },
+      "newly captured image opens in preview");
+    await Click(panel.Back);
+    await Click(panel.SettingsButton);
+    await Click(settings.PrivacyTab);
+    Log.WriteLine("PASS combined image and file list, SQLite original, WPF thumbnail and preview");
     int refreshed = 0;
     session.OptionsChanged += () => refreshed++;
     typeof(HistorySession).GetMethod("CaptureFailed", BindingFlags.Instance | BindingFlags.NonPublic)!
