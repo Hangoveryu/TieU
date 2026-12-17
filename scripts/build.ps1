@@ -46,7 +46,11 @@ try {
     Write-Host '离线构建使用本地缓存，跳过在线 NuGet 公告查询'
   }
   Invoke-BuildTool $dotnet $restore
-  Invoke-BuildTool $dotnet @('build','TieU.slnx','-c','Release','--no-restore','--nologo')
+  $build = @('build','TieU.slnx','-c','Release','--no-restore','--nologo')
+  # WPF incremental markup compilation may retain GeneratedInternalTypeHelper
+  # from an earlier template. Ship the same bytes as a clean source archive.
+  if ($Package) { $build += '--no-incremental' }
+  Invoke-BuildTool $dotnet $build
   foreach ($test in 'Capture','Input','Storage','Foreground') {
     $name = "TieU.$test.Tests"
     Invoke-BuildTool (Join-Path $root "tests\$name\bin\Release\net48\$name.exe") @()
