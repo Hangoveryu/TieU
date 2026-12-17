@@ -66,6 +66,13 @@ internal static class StoreFiles
     return exists;
   }
 
+  internal static void RejectWal(string path)
+  {
+    // 回滚日志格式的独立备份不能接管同名旧库的 WAL。保留原件与日志供用户恢复。
+    if (Exists(path + "-wal", out _) || Exists(path + "-shm", out _))
+      throw new InvalidDataException("独立备份旁存在不匹配的日志，请在空目录中恢复。");
+  }
+
   internal static FileStream ReadFile(string path, FileShare sharing = FileShare.Read)
   {
     if (!Exists(path, out var attributes) || (attributes & FileAttributes.Directory) != 0)

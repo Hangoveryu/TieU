@@ -58,6 +58,9 @@ internal static class Database
       byte[] header = StoreFiles.Header(file);
       if (ClipData.BigEndian(header, 68) != ApplicationId || ClipData.BigEndian(header, 60) != Version)
         throw new InvalidDataException("数据库版本或应用标识不匹配，未覆盖原文件。");
+      if (header[18] != header[19] || header[18] is not (1 or 2))
+        throw new InvalidDataException("数据库日志格式无效。");
+      if (header[18] == 1) StoreFiles.RejectWal(path);
     }
     var db = Connect(path, false);
     try
@@ -131,22 +134,33 @@ internal static class Database
     if (db.Number("PRAGMA application_id") != ApplicationId || db.Number("PRAGMA user_version") != Version
       || db.String("PRAGMA encoding") != "UTF-8")
       throw new InvalidDataException("数据库标识无效。");
-    using var cmd = db.Query("SELECT name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'");
-    using var reader = cmd.ExecuteReader();
     int count = 0;
-    while (reader.Read())
-    {
-      if (!Schema.TryGetValue(reader.GetString(0), out var sql) || reader.GetString(1).Replace("\r\n", "\n") != sql.Replace("\r\n", "\n"))
-        throw new InvalidDataException("数据库结构已更改。");
-      count++;
-    }
+    using (var cmd = db.Query("SELECT name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'"))
+    using (var reader = cmd.ExecuteReader())
+      while (reader.Read())
+      {
+        if (!Schema.TryGetValue(reader.GetString(0), out var sql) || reader.GetString(1).Replace("\r\n", "\n") != sql.Replace("\r\n", "\n"))
+          throw new InvalidDataException("数据库结构已更改。");
+        count++;
+      }
     if (count != Schema.Count) throw new InvalidDataException("数据库结构不完整。");
+
+    // 键名损坏时按键读取会把已保存的隐私选项误认作缺省值。
+    using var settings = db.Query("SELECT CAST(key AS BLOB), CAST(value AS BLOB) FROM settings");
+    using var rows = settings.ExecuteReader();
+    while (rows.Read())
+    {
+      ClipData.StoredSetting((byte[])rows.GetValue(0), key: true);
+      ClipData.StoredSetting((byte[])rows.GetValue(1));
+    }
   }
 
   internal static void CheckIntegrity(SqliteConnection db, bool full = false)
   {
     string check = full ? "PRAGMA integrity_check(1)" : "PRAGMA quick_check(1)";
-    if (db.String(check) != "ok" || db.Value("PRAGMA foreign_key_check") != null)
+    // 快速检查会漏掉错配的设置索引，导致读反隐私开关。只对小型设置表追加完整校验。
+    if (db.String(check) != "ok" || (!full && db.String("PRAGMA integrity_check(settings)") != "ok")
+      || db.Value("PRAGMA foreign_key_check") != null)
       throw new InvalidDataException("数据库完整性校验失败。");
   }
 

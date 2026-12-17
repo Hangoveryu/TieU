@@ -145,7 +145,8 @@ def snapshot(base, current):
     dotnet = TOOLCHAIN / 'sdk/dotnet.exe'
     # The snapshot sits under a live checkout. Never label an older snapshot with the checkout's new HEAD.
     common = ['--nologo', '-v:q', '-p:NuGetAudit=false', '-p:RestoreAdditionalProjectSources=',
-              '-p:EnableSourceControlManagerQueries=false', '-p:EnableSourceLink=false', '-p:SourceRevisionId=' + revision]
+              '-p:EnableSourceControlManagerQueries=false', '-p:EnableSourceLink=false',
+              '-p:IncludeSourceRevisionInInformationalVersion=true', '-p:SourceRevisionId=' + revision]
     subprocess.run([dotnet, 'restore', project, '--locked-mode', '--configfile', config, '--source', PACKAGES, *common],
                    check=True, env=env, timeout=120)
     subprocess.run([dotnet, 'build', project, '-c', 'Release', '--no-restore', '--disable-build-servers',

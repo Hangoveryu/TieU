@@ -56,8 +56,7 @@ public sealed partial class ClipStore
     var first = Find(query, pageSize + 1);
     bool all = query.Filter == ClipFilter.All && string.IsNullOrEmpty(query.Text) &&
       string.IsNullOrEmpty(query.Source) && query.Since == 0;
-    var version = all && first.Count > pageSize
-      ? (db.Number("SELECT total_changes()"), db.Number("PRAGMA data_version")) : default;
+    var version = all && first.Count > pageSize ? VersionStamp() : default;
     IReadOnlyList<long> order;
     if (first.Count <= pageSize) order = Array.AsReadOnly(first.Select(row => row.Id).ToArray());
     else if (all && panelOrder != null && panelVersion == version &&

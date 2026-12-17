@@ -37,13 +37,15 @@ internal sealed class ClipWriter(SqliteConnection db) : IDisposable
 
     // 只有类型、摘要、尺寸和字节数一致，才能用刚采集的原件纠正损坏的正文或附件。
     // 导入和撤销只合并元数据，不能借由相同摘要替换有冲突的本机原件。
+    // quick_check 不比较索引与主表。先按索引取候选 ID，再经主键核对表内摘要。
     var update = Bind(ref refresh, """
-      UPDATE clips SET
+      UPDATE clips NOT INDEXED SET
         content=CASE WHEN @merge THEN content ELSE @content END,
         created_at=CASE WHEN @merge AND created_at>=@time THEN created_at ELSE @time END,
         source=CASE WHEN @merge AND created_at>=@time THEN source ELSE @source END,
         pinned=max(pinned,@pin)
-      WHERE digest=@hash AND kind=@kind AND width=@w AND height=@h AND byte_count=@bytes
+      WHERE id=(SELECT id FROM clips WHERE digest=@hash AND kind=@kind)
+        AND digest=@hash AND kind=@kind AND width=@w AND height=@h AND byte_count=@bytes
         AND NOT EXISTS(SELECT 1 FROM clips WHERE digest=@hash AND kind<>@kind)
         AND (@kind=2 OR NOT EXISTS(SELECT 1 FROM image_data WHERE clip_id=clips.id))
         AND (NOT @merge OR content IS @content)

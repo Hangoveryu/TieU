@@ -78,19 +78,34 @@ public sealed partial class ClipStore
     Database.CheckIntegrity(source, full: true);
 
     string backup = StoreFiles.LocalPath(backupPath);
+    var version = VersionStamp();
     Backup(backup);
     using var keepBackup = StoreFiles.ReadFile(backup);
-    using var tx = db.BeginTransaction();
+    using var tx = db.BeginTransaction(deferred: false);
+    // 备份期间其他连接可能只刷新了同一条记录，计数仍相同。取得写锁后再核对。
+    if (VersionStamp() != version)
+      throw new InvalidOperationException("备份期间本机历史已更新，请重新导入。");
     // A missing preference also has a meaning: existing local history gets five days.
     // Importing a one-day backup must never shorten that retention period.
     bool wasEmpty = db.Number("SELECT NOT EXISTS(SELECT 1 FROM clips)") != 0;
+    // 过期或清理不代表旧面板已释放对应 ID。只沿用本机从未分配过的编号。
+    long lastId = db.Number("""
+      SELECT max(coalesce((SELECT seq FROM sqlite_sequence WHERE name='clips'),0),
+                 coalesce((SELECT max(id) FROM clips),0))
+      """);
     using var writer = new ClipWriter(db);
     var result = new ImportResult { IsLegacy = legacy };
     var records = legacy ? ReadLegacy(source, Path.GetDirectoryName(sourcePath)!, decodeImage)
       : ReadCurrent(source, decodeImage);
     foreach (var (item, hash) in records)
     {
-      if (writer.Save(item, hash, true)) result.Added++;
+      // 来源按 ID 升序读取。发生冲突后继续递增，避免同一时间戳下的先后顺序倒置。
+      if (item.Id <= lastId) item.Id = 0;
+      if (writer.Save(item, hash, true))
+      {
+        lastId = item.Id;
+        result.Added++;
+      }
       else result.Merged++;
       if (item.Kind == ClipKind.Image) result.Images++;
     }

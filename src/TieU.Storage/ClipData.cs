@@ -22,6 +22,20 @@ internal static class ClipData
     catch (EncoderFallbackException) { throw new ArgumentException("文字编码无效。"); }
   }
 
+  // GetString 可能将错误字节替换成 U+FFFD，使一条原本有效的排除规则失效。
+  internal static string StoredSetting(byte[] bytes, bool key = false)
+  {
+    int limit = key ? 128 : 4096;
+    if (bytes.Length > limit * 3) throw new InvalidDataException("设置内容过长。");
+    try
+    {
+      string value = Utf8.GetString(bytes);
+      Validate(value, limit, allowEmpty: !key);
+      return value;
+    }
+    catch (ArgumentException) { throw new InvalidDataException("设置内容或编码无效。"); }
+  }
+
   internal static string Source(string value)
   {
     if (string.IsNullOrWhiteSpace(value)) return "";

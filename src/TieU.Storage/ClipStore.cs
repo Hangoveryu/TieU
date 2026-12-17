@@ -90,12 +90,17 @@ public sealed partial class ClipStore : IDisposable
 
   public int ClearUnpinned() => db.Execute("DELETE FROM clips WHERE pinned=0");
 
+  // 两项必须始终在同一连接上比较，分别覆盖本连接写入和其他连接的提交。
+  (long Changes, long Version) VersionStamp() =>
+    (db.Number("SELECT total_changes()"), db.Number("PRAGMA data_version"));
+
   public ClearPlan PlanClearUnpinned()
   {
     // 只在读取快照时取锁。用户停留在确认框内时，其他记录仍可正常写入。
     using var tx = db.BeginTransaction(deferred: false);
+    var version = VersionStamp();
     var plan = new ClearPlan(checked((int)db.Number("SELECT count(*) FROM clips WHERE pinned=0")),
-      clearOwner, db.Number("SELECT total_changes()"), db.Number("PRAGMA data_version"));
+      clearOwner, version.Changes, version.Version);
     tx.Commit();
     return plan;
   }
@@ -105,8 +110,7 @@ public sealed partial class ClipStore : IDisposable
     if (plan == null) throw new ArgumentNullException(nameof(plan));
     // total_changes 覆盖本连接，data_version 覆盖其他连接。先取得写锁以消除检查到删除的空窗。
     using var tx = db.BeginTransaction(deferred: false);
-    if (!ReferenceEquals(plan.Owner, clearOwner) || plan.Changes != db.Number("SELECT total_changes()")
-      || plan.Version != db.Number("PRAGMA data_version"))
+    if (!ReferenceEquals(plan.Owner, clearOwner) || (plan.Changes, plan.Version) != VersionStamp())
       throw new InvalidOperationException("历史已变化，请重新确认清空范围。");
     int removed = ClearUnpinned();
     if (removed != plan.Count) throw new InvalidOperationException("清空数量发生变化，请重新确认。");
@@ -149,7 +153,8 @@ public sealed partial class ClipStore : IDisposable
   public string? GetSetting(string key)
   {
     ClipData.Validate(key, 128);
-    return db.String("SELECT value FROM settings WHERE key=@key", ("key", key));
+    var value = db.Value("SELECT CAST(value AS BLOB) FROM settings WHERE key=@key", ("key", key));
+    return value == null ? null : ClipData.StoredSetting((byte[])value);
   }
 
   public void SetSetting(string key, string value)

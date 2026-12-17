@@ -34,6 +34,13 @@ internal static partial class Program
       LegacyRejections();
       DamagedFiles();
       DamagedContent();
+      StoredSettings();
+      StaleSettingsIndex();
+      NeverReuseImportedIds();
+      ImportAfterConcurrentUpdate();
+      MismatchedWal();
+      StaleDigestIndex();
+      LockedWriter();
       ThumbnailRecovery();
       InvalidUtf8();
       RepeatedCaptureRecovery();

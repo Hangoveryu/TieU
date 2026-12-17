@@ -32,15 +32,15 @@ internal sealed class Preferences
     if (theme is "light" or "dark") p.Theme = theme;
     if (GlobalHotKey.TryNormalize(db.GetSetting("shortcut") ?? "", out string normalized))
       p.Shortcut = normalized;
-    if (int.TryParse(db.GetSetting("retention_days"), out int days) && days is 1 or 3 or 5)
-      p.Days = days;
+    p.Days = db.GetSetting("retention_days") switch { "1" => 1, "3" => 3, _ => 5 };
     if (int.TryParse(db.GetSetting("width"), out int w) && w is >= 328 and <= 1920) p.Width = w;
     if (int.TryParse(db.GetSetting("height"), out int h) && h is >= 380 and <= 2160) p.Height = h;
     string? pause = db.GetSetting("pause_until");
     // A malformed pause must not turn capture back on or crash the time formatter.
     if (pause != null)
       p.PauseUntil = long.TryParse(pause, NumberStyles.None, CultureInfo.InvariantCulture, out long until)
-        && until <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ? until : long.MaxValue;
+        && until <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+        && until.ToString(CultureInfo.InvariantCulture) == pause ? until : long.MaxValue;
     p.ProtectSecrets = db.GetSetting("protect") != "0";
     // Missing values use first-run defaults. A damaged opt-out is never consent.
     p.RememberSource = db.GetSetting("source") is null or "1";

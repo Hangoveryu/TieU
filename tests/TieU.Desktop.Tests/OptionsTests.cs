@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
+using Microsoft.Data.Sqlite;
 using TieU.Desktop.Services;
 
 namespace TieU.Desktop.Tests;
@@ -58,12 +59,27 @@ internal static partial class Program
     await Click(settings.Five);
     Check(await data.Run(db => db.GetSetting("retention_days")) == "5", "persist explicit default");
     await Click(panel.Back);
-    foreach (string invalid in new[] { "?", "-1", "9223372036854775806", "253402300800000" })
+    foreach (string invalid in new[] { "?", "-1", "00", "01", " 0", "+0", "9223372036854775806", "253402300800000" })
     {
       await data.Execute(db => db.SetSetting("pause_until", invalid));
       Check((await data.Run(Preferences.Read)).PauseUntil == long.MaxValue, "malformed pause failed open");
     }
     await data.Execute(db => db.SetSetting("pause_until", "0"));
+    // Simulate old or damaged data without relaxing validation in SetSetting.
+    var connection = new SqliteConnectionStringBuilder { DataSource = session.Files.Database, Pooling = false };
+    using (var update = new SqliteConnection(connection.ConnectionString))
+    {
+      update.Open();
+      foreach (string invalid in new[] { "01", "03", "1 ", "+1", "-1", "0", "2" })
+      {
+        using var cmd = update.CreateCommand();
+        cmd.CommandText = "UPDATE settings SET value=@value WHERE key='retention_days'";
+        cmd.Parameters.AddWithValue("@value", invalid);
+        Check(cmd.ExecuteNonQuery() == 1, "simulate damaged day count");
+        Check((await data.Run(Preferences.Read)).Days == 5, "invalid day count cannot shorten retention");
+      }
+    }
+    await data.Execute(db => db.SetSetting("retention_days", "5"));
     foreach (string flag in new[] { "source", "images", "paste", "protect" })
       await data.Execute(db => db.SetSetting(flag, "damaged"));
     var invalidFlags = await data.Run(Preferences.Read);
