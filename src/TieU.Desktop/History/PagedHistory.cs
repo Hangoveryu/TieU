@@ -20,6 +20,7 @@ internal sealed class PagedHistory : IList, IDisposable
   private readonly Dictionary<int, ClipRow[]> _pages = new();
   private readonly LinkedList<int> _accessed = new();
   private readonly LinkedList<int> _pending = new();
+  private int _selectionPage = -1;
   private bool _draining;
   private readonly Queue<ClipRow> _images = new();
   private readonly CancellationTokenSource _lifetime = new();
@@ -32,6 +33,10 @@ internal sealed class PagedHistory : IList, IDisposable
   public event Action? PageReady;
 
   public int Count => _order.Length;
+
+  // WPF keeps the selected object even after its container is recycled. An
+  // evicted placeholder would never finish loading when the user scrolls back.
+  public void KeepSelection(int index) => _selectionPage = index < 0 ? -1 : index / PageSize;
 
   private PagedHistory(StoreQueue store, string term, List<long> selected, long[] order, Action<Exception> failed)
   {
@@ -89,10 +94,11 @@ internal sealed class PagedHistory : IList, IDisposable
     _accessed.AddLast(number);
     if (_accessed.Count > MaxPages)
     {
-      int expired = _accessed.First!.Value;
-      _pages.Remove(expired);
-      _pending.Remove(expired);
-      _accessed.RemoveFirst();
+      var expired = _accessed.First!;
+      if (expired.Value == _selectionPage) expired = expired.Next!;
+      _pages.Remove(expired.Value);
+      _pending.Remove(expired.Value);
+      _accessed.Remove(expired);
     }
     return next;
   }

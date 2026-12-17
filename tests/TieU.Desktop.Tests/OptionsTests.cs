@@ -64,6 +64,13 @@ internal static partial class Program
       Check((await data.Run(Preferences.Read)).PauseUntil == long.MaxValue, "malformed pause failed open");
     }
     await data.Execute(db => db.SetSetting("pause_until", "0"));
+    foreach (string flag in new[] { "source", "images", "paste", "protect" })
+      await data.Execute(db => db.SetSetting(flag, "damaged"));
+    var invalidFlags = await data.Run(Preferences.Read);
+    Check(!invalidFlags.RememberSource && !invalidFlags.CaptureImages &&
+      !invalidFlags.AutoPaste && invalidFlags.ProtectSecrets, "damaged flags fail closed");
+    foreach (string flag in new[] { "source", "images", "paste", "protect" })
+      await data.Execute(db => db.SetSetting(flag, "1"));
     // Overlapping sleep and lock notifications must not reactivate capture out of order.
     foreach (bool first in new[] { true, false })
     {

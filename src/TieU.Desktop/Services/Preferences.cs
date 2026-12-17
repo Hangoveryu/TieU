@@ -42,9 +42,10 @@ internal sealed class Preferences
       p.PauseUntil = long.TryParse(pause, NumberStyles.None, CultureInfo.InvariantCulture, out long until)
         && until <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ? until : long.MaxValue;
     p.ProtectSecrets = db.GetSetting("protect") != "0";
-    p.RememberSource = db.GetSetting("source") != "0";
-    p.CaptureImages = db.GetSetting("images") != "0";
-    p.AutoPaste = db.GetSetting("paste") != "0";
+    // Missing values use first-run defaults. A damaged opt-out is never consent.
+    p.RememberSource = db.GetSetting("source") is null or "1";
+    p.CaptureImages = db.GetSetting("images") is null or "1";
+    p.AutoPaste = db.GetSetting("paste") is null or "1";
     p.Motion = db.GetSetting("motion") != "0";
     string excluded = db.GetSetting("excluded") ?? "";
     // Do not silently enable capture if an exclusion rule cannot be parsed.

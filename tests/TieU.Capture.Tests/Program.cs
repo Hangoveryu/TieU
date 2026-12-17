@@ -198,9 +198,16 @@ internal static class Program
       "unknown with exclusions");
     Check(new CapturePolicy(paused: true).Blocks("editor", "editor"), "pause");
     foreach (var text in new[] { " 123456 ", "验证码 3421", "密 码\n一次性密码 1234", "your OTP code is 090000",
+      "验证码：\r\n123456", "一次性密码\nABC 0900", "短信校验码：\u2028123456",
+      "{\"password\": \"lab-value\"}", "{ 'api_key' : 'demo' }", "\"accessToken\":\"demo\"",
+      "Authorization:Bearer test.value_00000", "Authorization: Basic dGVzdDpteS1kZW1v",
+      "X-API-KEY: sample", "Authorization:Bearer demo", "token_type=Bearer&access_token=sample",
+      "API_TOKEN = demo", "otp =\n4210", "登录代码 493001", "安全码： 123 456",
       "password = example", "-----BEGIN RSA PRIVATE KEY-----\n...", "ghp_00000000000000000000" })
       Check(policy.IsSensitive(text), "protected sample");
-    foreach (var text in new[] { "2026", "1234", "2026-12-17", "请勿告诉他人密码", "Keep my 345678 characters" })
+    foreach (var text in new[] { "2026", "1234", "2026-12-17", "请勿告诉他人密码", "Keep my 345678 characters",
+      "密码是什么？", "输入安全码后继续", "A short note about OAuth authorization", "登录代码示例",
+      "Content-Type: text/plain", "代码：\n123456", "图书编号 123 456", "SOME_NORMAL_VALUE = example" })
       Check(!policy.IsSensitive(text), "normal sample");
     Check(!new CapturePolicy(protectSecrets: false).IsSensitive("123456"), "opt out heuristics");
     const string original = "  \r\n中文\t😊  ";

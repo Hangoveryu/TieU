@@ -187,6 +187,7 @@ public partial class MainWindow
 
   private void SelectionChanged(object sender, SelectionChangedEventArgs e)
   {
+    _rows?.KeepSelection(History.SelectedIndex);
     if (!_resetting && History.SelectedIndex > 0) _interacted = true;
     UpdateCommands();
   }

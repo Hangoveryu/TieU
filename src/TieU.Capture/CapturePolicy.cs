@@ -15,10 +15,13 @@ public sealed class CapturePolicy
   };
 
   private static readonly Regex Secret = new(
-    @"(验证码|动态码|一次性密码|校验码|安全码|verification code|one[ -]time (code|password)|\botp\b).{0,24}\d{4,9}" +
-    @"|(?:password|passwd|密码|口令|access[_ -]?token|api[_ -]?key|secret)\s*[:=：]\s*\S+" +
+    @"(?:验证码|动态码|一次性密码|校验码|安全码|登录代码|verification code|one[ -]time (?:code|password)|\botp\b)" +
+    @"[\s\S]{0,24}?(?:\d{4,9}|\d{3}[ -]\d{3})" +
+    @"|(?:password|passwd|密码|口令|(?:access|refresh|api)[_ -]?token|(?:api|private)[_ -]?key|secret)" +
+    @"[""']?\s*[:=：]\s*\S+" +
+    @"|(?:proxy-)?authorization[""']?\s*[:=：]\s*[""']?(?:bearer|basic)\s+\S+" +
     @"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:^|\s)(?:gh[pousr]_|github_pat_|sk-(?:proj-)?|AKIA)[A-Za-z0-9_\-]{16,}" +
-    @"|(?:^|\s)(?:Bearer\s+|eyJ[A-Za-z0-9_-]{8,}\.)[A-Za-z0-9._-]{12,}",
+    @"|(?:^|[\s:""'])(?:Bearer\s+|eyJ[A-Za-z0-9_-]{8,}\.)[A-Za-z0-9._-]{12,}",
     RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(40));
 
   private readonly HashSet<string> _excluded;
