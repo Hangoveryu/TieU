@@ -17,6 +17,8 @@ python -X utf8 tools/windows-lab/desktop.py
 
 ## 2.0 消息与格式
 
+2.0.3 另提供可选的 `python -B -X utf8 tools/windows-lab/qt-images.py`。先完成 Release 构建。仅测试环境需要 PyQt5 和 pywin32。用私有站的合成图片比较立即粘贴和等待读取线程释放剪贴板的行为，校验收到的图片数量和像素。焦点和发键边界由替身控制，只有自建 QTextEdit 接收 Qt 本地按键事件。详见[图片回贴验证](../../docs/2.0.3图片回贴验证.md)。
+
 构建 Release 版 tests/TieU.Capture.Tests 后，从项目根执行 `python -X utf8 tools/windows-lab/clipboard.py`。测试进程对窗口站名进行二次验证。Python 发送端使用专用窗口拥有合成数据，检查 2.0 发出的文本、图片、隐私格式和取消行为。测试程序不会在交互站读写剪贴板。不会打开或修改任何真实数据库。纯解析用例可以直接运行无参数的 TieU.Capture.Tests.exe。
 
 2026-12-17 复测三轮，每轮 597 个断言，其中 512 个为固定种子的非法位图输入。三轮的 20 条突发消息均按原顺序收到，间隔约 47 ms。它只验证采集模块，不含使用界面、磁盘持久化与目标接收。早期测试发现序号在 CloseClipboard 后发生变化，已改为关闭后在同一所有者前后核验最终序号，并加入外部写入抢先、取消操作、锁竞争、重复写与屏蔽来源的回归。
