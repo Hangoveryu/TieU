@@ -100,6 +100,11 @@
           <Setter TargetName="Thumbnail" Property="Visibility" Value="Visible" />
           <Setter TargetName="TypeIcon" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
+        <DataTrigger Binding="{Binding MissingThumbnail}" Value="True">
+          <Setter TargetName="Symbol" Property="Width" Value="20" />
+          <Setter TargetName="Thumbnail" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="TypeIcon" Property="Visibility" Value="Visible" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsLink}" Value="True">
           <Setter TargetName="TypeIcon" Property="Foreground" Value="{DynamicResource Accent}" />
           <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource AccentInk}" />
@@ -243,6 +248,7 @@
                      ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True"
                      VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                      VirtualizingPanel.CacheLength="0.5" SelectionChanged="SelectionChanged"
+                     ScrollViewer.ScrollChanged="HistoryScrolled"
                      AutomationProperties.Name="剪贴板历史" />
             <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center" Margin="20,0">
               <Image x:Name="EmptyLogo" Source="/TieU;component/Assets/Brand.png" Width="50" Height="50"

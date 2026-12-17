@@ -30,6 +30,7 @@ internal sealed class ClipRow : INotifyPropertyChanged
   public string LengthHint { get; private set; } = "";
   public string Glyph => Item?.Kind switch { ClipKind.Link => "Link", ClipKind.Image => "Image", _ => "DocumentText" };
   public bool IsImage => Item?.Kind == ClipKind.Image;
+  public bool MissingThumbnail { get; private set; }
   public bool IsLink => Item?.Kind == ClipKind.Link;
   public bool Pinned => Item?.Pinned == true;
   public bool Ready => Item != null;
@@ -56,6 +57,19 @@ internal sealed class ClipRow : INotifyPropertyChanged
     _bitmap = image;
     if (image == null) { _requested = false; return; }
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
+  }
+
+  internal void MarkMissing()
+  {
+    Title = "记录已过期或移除";
+    Detail = "按 F5 更新列表";
+    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+  }
+
+  internal void NoThumbnail()
+  {
+    MissingThumbnail = true;
+    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MissingThumbnail)));
   }
 
   internal void Populate(ClipItem item, string group, string word, int order)

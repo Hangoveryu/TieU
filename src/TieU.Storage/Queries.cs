@@ -33,7 +33,58 @@ public sealed partial class ClipStore
     return Convert.ToInt32(cmd.ExecuteScalar());
   }
 
-  SqliteCommand Filtered(ClipQuery query, ClipItem? after, int? limit, int offset = 0)
+  // An open panel must keep its original order while new copies arrive. Keep only 8 bytes
+  // per ID, not an open read transaction that would prevent WAL checkpoints for pinned panels.
+  public long[] ReadOrder(ClipQuery query)
+  {
+    using var cmd = Filtered(query, null, null, orderOnly: true);
+    using var reader = cmd.ExecuteReader();
+    var ids = new List<long>();
+    while (reader.Read()) ids.Add(reader.GetInt64(0));
+    return ids.ToArray();
+  }
+
+  public IReadOnlyList<ClipItem?> ReadPage(long[] order, int start, int limit, string term)
+  {
+    if (order == null) throw new ArgumentNullException(nameof(order));
+    if (start < 0 || start > order.Length) throw new ArgumentOutOfRangeException(nameof(start));
+    if (limit < 1 || limit > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
+    int size = Math.Min(order.Length - start, limit);
+    if (size == 0) return Array.Empty<ClipItem?>();
+    var args = new List<(string key, object? value)>();
+    string snippet = Snippet(term, args);
+    string ids = string.Join(",", Enumerable.Range(0, size).Select(i => "@id" + i));
+    for (int i = 0; i < size; ++i) args.Add(("id" + i, order[start + i]));
+    using var cmd = db.Query("SELECT " + Columns + snippet + " FROM clips WHERE id IN (" + ids + ")", args.ToArray());
+    using var reader = cmd.ExecuteReader();
+    var rows = new Dictionary<long, ClipItem>();
+    while (reader.Read())
+    {
+      var item = ReadItem(reader);
+      rows.Add(item.Id, item);
+    }
+    var result = new ClipItem?[size];
+    for (int i = 0; i < size; ++i)
+      if (rows.TryGetValue(order[start + i], out var item)) result[i] = item;
+    return result;
+  }
+
+  static string Snippet(string term, List<(string key, object? value)> args)
+  {
+    if (string.IsNullOrEmpty(term)) return "substr(content,1,320)";
+    ClipData.Validate(term, ClipData.MaxText);
+    args.Add(("needle", term));
+    // Show context around deep hits even when several documents share the same prefix.
+    // lower() and LIKE both case-fold ASCII in the bundled SQLite build.
+    return """
+      CASE WHEN byte_count <= 320 OR instr(lower(substr(content,1,320)),lower(@needle))>0
+        THEN substr(content,1,320)
+        ELSE '…'||substr(content,max(1,instr(lower(content),lower(@needle))-12),319)
+      END
+      """;
+  }
+
+  SqliteCommand Filtered(ClipQuery query, ClipItem? after, int? limit, int offset = 0, bool orderOnly = false)
   {
     if (query == null) throw new ArgumentNullException(nameof(query));
     var predicates = new List<string>();
@@ -82,12 +133,13 @@ public sealed partial class ClipStore
       args.Add(("id", after.Id));
     }
     string sql = limit.HasValue
-      ? "SELECT " + Columns + "substr(content,1,320) FROM clips"
-      : "SELECT count(*) FROM clips";
+      ? "SELECT " + Columns + Snippet(query.Text, args) + " FROM clips"
+      : orderOnly ? "SELECT id FROM clips" : "SELECT count(*) FROM clips";
     if (predicates.Count != 0) sql += " WHERE " + string.Join(" AND ", predicates);
+    if (limit.HasValue || orderOnly) sql += " ORDER BY pinned DESC,created_at DESC,id DESC";
     if (limit.HasValue)
     {
-      sql += " ORDER BY pinned DESC,created_at DESC,id DESC LIMIT @limit";
+      sql += " LIMIT @limit";
       args.Add(("limit", limit.Value));
       if (offset > 0)
       {

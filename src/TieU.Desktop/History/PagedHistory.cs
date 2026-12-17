@@ -21,20 +21,21 @@ internal sealed class PagedHistory : IList, IDisposable
   private readonly Queue<ClipRow> _images = new();
   private readonly CancellationTokenSource _lifetime = new();
   private readonly StoreQueue _store;
-  private readonly ClipQuery _query;
+  private readonly long[] _order;
+  private readonly string _term;
   private readonly Action<Exception> _failed;
   private readonly List<long> _selected;
   private readonly long _midnight = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
   public event Action? PageReady;
 
-  public int Count { get; }
+  public int Count => _order.Length;
 
-  private PagedHistory(StoreQueue store, ClipQuery query, List<long> selected, int count, Action<Exception> failed)
+  private PagedHistory(StoreQueue store, string term, List<long> selected, long[] order, Action<Exception> failed)
   {
     _store = store;
-    _query = query;
+    _term = term;
     _selected = selected;
-    Count = count;
+    _order = order;
     _failed = failed;
   }
 
@@ -43,12 +44,12 @@ internal sealed class PagedHistory : IList, IDisposable
   {
     var result = await store.Run(db =>
     {
-      var first = db.Find(query, PageSize);
-      int count = first.Count < PageSize ? first.Count : db.Count(query);
-      return (first, count);
+      var first = db.Find(query, PageSize + 1);
+      long[] order = first.Count <= PageSize ? first.Select(row => row.Id).ToArray() : db.ReadOrder(query);
+      return (first, order);
     }, token);
     token.ThrowIfCancellationRequested();
-    var list = new PagedHistory(store, query, selected, result.count, failed);
+    var list = new PagedHistory(store, query.Text, selected, result.order, failed);
     if (list.Count > 0) list.Fill(list.Allocate(0), result.first, null);
     return list;
   }
@@ -91,30 +92,27 @@ internal sealed class PagedHistory : IList, IDisposable
   {
     try
     {
-      ClipItem? after = _pages.TryGetValue(page - 1, out var previous) ? previous[previous.Length - 1].Item : null;
       int start = page * PageSize;
-      int overlap = after == null && start > 0 ? 1 : 0;
-      var next = await _store.Run(db => after == null
-        ? db.FindAt(_query, start - overlap, PageSize + overlap)
-        : db.Find(_query, PageSize, after), _lifetime.Token);
+      int overlap = start > 0 ? 1 : 0;
+      var next = await _store.Run(db => db.ReadPage(_order, start - overlap, PageSize + overlap, _term), _lifetime.Token);
       if (_lifetime.IsCancellationRequested || !_pages.TryGetValue(page, out var live) || rows != live) return;
-      if (overlap == 1 && next.Count > 0) after = next[0];
-      Fill(rows, overlap == 1 ? next.Skip(1).ToList() : next, after);
+      Fill(rows, next, overlap == 1 ? next[0] : null, overlap);
       PageReady?.Invoke();
     }
     catch (OperationCanceledException) { }
     catch (Exception e) { if (!_lifetime.IsCancellationRequested) _failed(e); }
   }
 
-  private void Fill(ClipRow[] rows, IReadOnlyList<ClipItem> items, ClipItem? previous)
+  private void Fill(ClipRow[] rows, IReadOnlyList<ClipItem?> items, ClipItem? previous, int skip = 0)
   {
     string Group(ClipItem clip) => clip.Pinned ? "置顶记录" : clip.CreatedAt >= _midnight ? "今天" : "更早的记录";
     string last = previous == null ? "" : Group(previous);
-    for (int i = 0; i < Math.Min(items.Count, rows.Length); i++)
+    for (int i = 0; i < rows.Length; i++)
     {
-      var item = items[i];
+      var item = items[skip + i];
+      if (item == null) { rows[i].MarkMissing(); continue; }
       string group = Group(item);
-      rows[i].Populate(item, group == last ? "" : group, _query.Text, _selected.IndexOf(item.Id) + 1);
+      rows[i].Populate(item, group == last ? "" : group, _term, _selected.IndexOf(item.Id) + 1);
       last = group;
     }
   }
@@ -133,7 +131,8 @@ internal sealed class PagedHistory : IList, IDisposable
     {
       var id = row.Item.Id;
       var bytes = await _store.Run(db => db.GetThumbnail(id), _lifetime.Token);
-      if (bytes == null || _lifetime.IsCancellationRequested) return;
+      if (_lifetime.IsCancellationRequested) return;
+      if (bytes == null) { row.NoThumbnail(); return; }
       var image = await Task.Run(() => ImageCodec.Decode(bytes), _lifetime.Token);
       if (_lifetime.IsCancellationRequested) return;
       row.SetThumb(image);
@@ -141,7 +140,8 @@ internal sealed class PagedHistory : IList, IDisposable
       while (_images.Count > 20) _images.Dequeue().SetThumb(null);
     }
     catch (OperationCanceledException) { }
-    catch (Exception e) { if (!_lifetime.IsCancellationRequested) _failed(e); }
+    // A thumbnail is disposable. One corrupt preview must not hide unrelated history.
+    catch (Exception) { if (!_lifetime.IsCancellationRequested) row.NoThumbnail(); }
   }
 
   public void Dispose()

@@ -181,6 +181,21 @@ internal static partial class Program
     Check(db.Count(new ClipQuery { Text = "' OR 1=1 --" }) == 0);
     Reject<ArgumentOutOfRangeException>(() => db.Find(query, -1));
     Reject<ArgumentOutOfRangeException>(() => db.Find(query, 1001));
+    long[] order = db.ReadOrder(query);
+    Check(order.SequenceEqual(expected.Select(row => row.Id)));
+    db.RecordText("新的中文记录", "", Now + 400);
+    db.Delete(new[] { order[83] });
+    db.RecordText(items[1].Text!, "Write", Now + 500);
+    var slice = db.ReadPage(order, 61, 100, query.Text);
+    Check(slice.Count == order.Length - 61 && slice[22] == null);
+    for (int i = 0; i < slice.Count; ++i)
+      if (i != 22) Check(slice[i]?.Id == order[61 + i]);
+    string deep = new string('字', 550) + "🌼共同前缀A_B%新线索" + new string('尾', 900);
+    var rare = new ClipQuery { Text = "a_b%新线索" };
+    long deepId = db.RecordText(deep, "", Now).Id;
+    string partial = db.Find(rare).Single().Text!;
+    Check(partial.StartsWith("…") && partial.Contains("共同前缀A_B%新线索") && partial.Length < 330);
+    Check(db.ReadPage(db.ReadOrder(rare), 0, 1, rare.Text).Single()!.Text == partial && db.Get(deepId)!.Text == deep);
     Console.WriteLine("PASS stable keyset pages, filters, escaped substrings and counts");
   }
 

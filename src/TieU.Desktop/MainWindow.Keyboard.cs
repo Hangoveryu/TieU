@@ -103,7 +103,7 @@ public partial class MainWindow
       e.Handled = true;
       if (!e.IsRepeat) _ = PinAsync(item.Id);
     }
-    else if (key == Key.Delete && plain && (!Search.IsKeyboardFocused || Search.Text.Length == 0))
+    else if (key == Key.Delete && plain && Search.Text.Length == 0)
     {
       e.Handled = true;
       if (!e.IsRepeat) _ = DeleteAsync(item.Id);

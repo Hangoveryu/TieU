@@ -15,6 +15,7 @@ namespace TieU.Desktop;
 public partial class MainWindow
 {
   private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(85) };
+  private readonly DispatcherTimer _arrival = new() { Interval = TimeSpan.FromMilliseconds(85) };
   private CancellationTokenSource? _query;
   private ClipFilter _kind;
   private long _since;
@@ -33,6 +34,7 @@ public partial class MainWindow
     Hint.Visibility = Search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
     ClearSearch.Visibility = Search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     if (_resetting) return;
+    _arrival.Stop();
     _query?.Cancel();
     _loading = true;
     _selectedAtPress = 0;
@@ -68,18 +70,22 @@ public partial class MainWindow
     _ = ReloadAsync();
   }
 
+  private bool KeepOrder => _interacted || _menu?.IsOpen == true || _chosen.Count != 0 || _sending ||
+    _editing || !InHistory || _selectedAtPress != 0 || History.IsMouseOver || _loading || _debounce.IsEnabled;
+
   private void NewContent()
   {
     if (!IsVisible || _released) return;
     // Never move a row under the pointer, invalidate a batch, or let a fresh capture silently
     // change a keyboard selection. '新记录' is the explicit way to accept a reordered view.
-    if (_interacted || _menu?.IsOpen == true || _chosen.Count != 0 || _sending || !InHistory ||
-        _selectedAtPress != 0 || History.IsMouseOver || _loading)
-    {
-      Refresh.Visibility = Visibility.Visible;
-      return;
-    }
-    if (!_debounce.IsEnabled) _debounce.Start();
+    Refresh.Visibility = Visibility.Visible;
+    if (!KeepOrder && !_arrival.IsEnabled) _arrival.Start();
+  }
+
+  private async void CheckArrival(object? sender, EventArgs e)
+  {
+    _arrival.Stop();
+    if (IsVisible && !KeepOrder) await ReloadAsync(automatic: true);
   }
 
   private void RefreshClick(object sender, RoutedEventArgs e)
@@ -88,16 +94,17 @@ public partial class MainWindow
     _ = ReloadAsync();
   }
 
-  internal async Task ReloadAsync(int selection = 0)
+  internal async Task ReloadAsync(int selection = 0, bool automatic = false)
   {
     if (_released || !IsVisible) return;
+    _arrival.Stop();
     _debounce.Stop();
     _query?.Cancel();
     var request = _query = new CancellationTokenSource();
-    _loading = true;
+    _loading = !automatic;
     _loadError = false;
     _selectedAtPress = 0;
-    _interacted = selection > 0;
+    if (!automatic) _interacted = selection > 0;
     Refresh.Visibility = Visibility.Collapsed;
     ActiveFilter.Visibility = _since > 0 || _source != "" ? Visibility.Visible : Visibility.Collapsed;
     FilterLabel.Text = string.Join("  ·  ", new[] { _since > 0 ? "今天" : "", ClipRow.DisplayName(_source) }.Where(x => x != ""));
@@ -107,6 +114,12 @@ public partial class MainWindow
     {
       var rows = await PagedHistory.OpenAsync(_session.Data, filter, _chosen, LoadFailed, request.Token);
       if (request != _query || request.IsCancellationRequested || !IsVisible) { rows.Dispose(); return; }
+      if (automatic && KeepOrder)
+      {
+        rows.Dispose();
+        Refresh.Visibility = Visibility.Visible;
+        return;
+      }
       Word = filter.Text;
       _loading = false;
       var previous = _rows;
@@ -168,7 +181,16 @@ public partial class MainWindow
     else if (Prefs.IsPaused) _ = _session.PauseAsync(0);
   }
 
-  private void SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateCommands();
+  private void SelectionChanged(object sender, SelectionChangedEventArgs e)
+  {
+    if (!_resetting && History.SelectedIndex > 0) _interacted = true;
+    UpdateCommands();
+  }
+
+  private void HistoryScrolled(object sender, ScrollChangedEventArgs e)
+  {
+    if (e.VerticalOffset > 0 && e.VerticalChange != 0) _interacted = true;
+  }
 
   private void UpdateCommands()
   {

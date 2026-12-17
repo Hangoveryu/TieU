@@ -40,6 +40,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   private bool _modal;
   private IntPtr _hwnd;
   private FocusTarget? _target;
+  internal FocusTarget? DestinationTarget => _target;
   private ContextMenu? _menu;
   private bool CanPaste => Prefs.AutoPaste && _target?.CanPaste == true;
   private bool InHistory => Library.Visibility == Visibility.Visible;
@@ -75,6 +76,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _noticeTimer.Tick += (_, _) => EndNotice();
     _undoTimer.Tick += (_, _) => { _undoTimer.Stop(); _deleted = null; };
     _debounce.Tick += async (_, _) => { _debounce.Stop(); await ReloadAsync(); };
+    _arrival.Tick += CheckArrival;
     Preview.Setup(this);
     Options.Setup(this, session);
     _resetting = true;
@@ -154,10 +156,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     try
     {
       if (!nearInput) _session.Focus.Cancel();
+      var original = nearInput ? GetForegroundWindow() : IntPtr.Zero;
       var target = nearInput ? await _session.Focus.CaptureAsync() : null;
       if (generation != _generation || _released) return;
       // A slow UIA provider must not open over a different window the user just activated.
-      if (target != null && target.Window != GetForegroundWindow()) { _session.Focus.Cancel(); return; }
+      if (nearInput && (original != GetForegroundWindow() || (target != null && target.Window != original)))
+      {
+        _session.Focus.Cancel();
+        return;
+      }
       _target = target;
       ResetView();
       UpdateTarget();
@@ -241,6 +248,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     _resetting = true;
     _debounce.Stop();
+    _arrival.Stop();
     _query?.Cancel();
     _query = null;
     _quickId = 0;
@@ -374,7 +382,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     if (_session.Busy || _modal) return;
     SetPage(Library);
     FocusSearch();
-    if (Refresh.Visibility == Visibility.Visible) _ = ReloadAsync();
+    if (Refresh.Visibility == Visibility.Visible && !KeepOrder) _ = ReloadAsync(automatic: true);
   }
 
   internal Task ResetAfterClearAsync()

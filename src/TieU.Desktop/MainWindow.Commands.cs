@@ -228,6 +228,7 @@ public partial class MainWindow
 
   private async Task PreviewAsync(long id)
   {
+    _interacted = true;
     int generation = _generation;
     try
     {

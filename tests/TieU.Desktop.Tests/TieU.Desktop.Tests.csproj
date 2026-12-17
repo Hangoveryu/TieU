@@ -5,6 +5,8 @@
     <ApplicationManifest>../../src/TieU.Desktop/app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
     <ProjectReference Include="../../src/TieU.Desktop/TieU.Desktop.csproj" />
   </ItemGroup>
 </Project>

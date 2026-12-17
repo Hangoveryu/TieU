@@ -69,6 +69,7 @@ internal static partial class Program
       if (count > 2)
       {
         KeyPress(panel, Key.Down);
+        Check(panel.History.SelectedIndex == 1 && panel.PreviewButton.IsEnabled, "row 2 remains actionable, round " + i);
         if (i % 3 == 0)
         {
           panel.Search.Text = "贴友测试";
@@ -77,6 +78,8 @@ internal static partial class Program
         }
         if (i % 5 == 0)
         {
+          int expected = i % 3 == 0 ? 0 : 1;
+          Check(panel.History.SelectedIndex == expected, "stable selection before preview, round " + i);
           await Click(panel.PreviewButton);
           await Until(() => panel.Preview.IsVisible, "preview in soak");
           await Task.Delay(120);
@@ -105,5 +108,6 @@ internal static partial class Program
       int next = Math.Min(i * 10000, minutes * 60000);
       await Task.Delay(Math.Max(1, next - (int)age.ElapsedMilliseconds));
     }
+    Check(i >= minutes * 6, "missed hide/show cycle");
   }
 }

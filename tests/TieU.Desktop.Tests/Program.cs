@@ -31,6 +31,8 @@ internal static partial class Program
   [STAThread]
   private static int Main(string[] args)
   {
+    if (args.Length == 1 && args[0] == "--hotkey-panel") return LiveHotkey();
+    if (args.Length == 1 && args[0] == "--hotkey-target") return HotkeyTarget();
     var name = new StringBuilder(128);
     if (!GetUserObjectInformation(GetProcessWindowStation(), 2, name, name.Capacity * 2, out _) ||
       name.Length != 40 || !name.ToString().StartsWith("TieULab-", StringComparison.Ordinal) ||
@@ -51,11 +53,7 @@ internal static partial class Program
       if (args.Length == 2 && args[0] == "--soak" && int.TryParse(args[1], out int minutes) && minutes is >= 1 and <= 720)
         return RunSoak(minutes);
       if (args.Length != 0) return 2;
-      var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-      foreach (string dictionary in new[] { "Icons", "Controls" })
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
-          { Source = new Uri("/TieU;component/Themes/" + dictionary + ".xaml", UriKind.Relative) });
-      app.Resources.Add("Visible", new BooleanToVisibilityConverter());
+      var app = CreateApplication();
       app.DispatcherUnhandledException += (_, e) =>
       {
         Log.WriteLine("Dispatcher exception " + e.Exception);
@@ -76,6 +74,16 @@ internal static partial class Program
       return app.Run();
     }
     catch (Exception e) { Log.WriteLine(e); return 1; }
+  }
+
+  private static Application CreateApplication()
+  {
+    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+    foreach (string dictionary in new[] { "Icons", "Controls" })
+      app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        { Source = new Uri("/TieU;component/Themes/" + dictionary + ".xaml", UriKind.Relative) });
+    app.Resources.Add("Visible", new BooleanToVisibilityConverter());
+    return app;
   }
 
   private static void Check(bool test, string why)
@@ -220,6 +228,7 @@ internal static partial class Program
     Check(!panel.IsVisible && panel.History.Items.Count == 0, "hide releases content");
     await panel.OpenAsync(false);
     Check(panel.History.SelectedIndex == 0, "reopen at top");
+    await Regression(panel, session);
     await OptionsTests(panel, session);
     panel.Release();
     panel.Close();
