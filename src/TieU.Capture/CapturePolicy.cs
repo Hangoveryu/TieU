@@ -61,7 +61,9 @@ public sealed class CapturePolicy
 
   internal bool Blocks(string owner, string foreground)
   {
-    if (Paused || (_excluded.Count != 0 && owner.Length == 0 && foreground.Length == 0))
+    // The active editor may have changed while the clipboard was locked. When a user has
+    // explicitly excluded sources, an unrelated foreground window cannot vouch for an unknown owner.
+    if (Paused || (_excluded.Count != 0 && owner.Length == 0))
       return true;
     return _excluded.Contains(owner) || _excluded.Contains(foreground) ||
       (ProtectSecrets && (PrivateApps.Contains(owner) || PrivateApps.Contains(foreground)));

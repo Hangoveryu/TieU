@@ -38,37 +38,40 @@ internal static class BitmapInterop
       g = BitConverter.ToUInt32(input, 44);
       b = BitConverter.ToUInt32(input, 48);
       if (header >= 56 || masks == 16) a = BitConverter.ToUInt32(input, 52);
+      if (compression == 6 && a == 0) throw InvalidDib();
       if (bpp == 32 && (r != 0xff0000 || g != 0xff00 || b != 0xff || a is not (0 or 0xff000000)))
         throw InvalidDib();
       if (bpp == 16 && (r != 0xf800 || g != 0x7e0 || b != 0x1f) &&
           (r != 0x7c00 || g != 0x03e0 || b != 0x1f)) throw InvalidDib();
+      if (bpp == 16 && a != 0 && (a != 0x8000 || g != 0x03e0)) throw InvalidDib();
     }
 
-    var result = new byte[width * height * 4];
-    for (int y = 0; y < height; y++)
+    return ImageCodec.CreateFromRows(width, height, (result, top, rows) =>
     {
-      int row = offset + (signedHeight > 0 ? height - 1 - y : y) * stride;
-      int dest = y * width * 4;
-      if (bpp == 32)
+      for (int y = top; y < top + rows; y++)
       {
-        Buffer.BlockCopy(input, row, result, dest, width * 4);
-        // BI_RGB's high byte is reserved. In particular, a normal screenshot may be all zero.
-        if (a == 0)
-          for (int end = dest + width * 4; dest < end; dest += 4) result[dest + 3] = 255;
-        continue;
-      }
-      for (int x = 0; x < width; x++, dest += 4)
-      {
-        if (bpp == 16)
+        int row = offset + (signedHeight > 0 ? height - 1 - y : y) * stride;
+        int dest = (y - top) * width * 4;
+        if (bpp == 32)
         {
-          int pixel = BitConverter.ToUInt16(input, row + 2 * x);
-          bool rgb565 = g == 0x7e0;
-          result[dest] = (byte)((pixel & 31) * 255 / 31);
-          result[dest + 1] = (byte)(rgb565 ? (pixel >> 5 & 63) * 255 / 63 : (pixel >> 5 & 31) * 255 / 31);
-          result[dest + 2] = (byte)((pixel >> (rgb565 ? 11 : 10) & 31) * 255 / 31);
+          Buffer.BlockCopy(input, row, result, dest, width * 4);
+          // BI_RGB's high byte is reserved. In particular, a normal screenshot may be all zero.
+          if (a == 0)
+            for (int end = dest + width * 4; dest < end; dest += 4) result[dest + 3] = 255;
+          continue;
         }
-        else
+        for (int x = 0; x < width; x++, dest += 4)
         {
+          if (bpp == 16)
+          {
+            int pixel = BitConverter.ToUInt16(input, row + 2 * x);
+            bool rgb565 = g == 0x7e0;
+            result[dest] = (byte)((pixel & 31) * 255 / 31);
+            result[dest + 1] = (byte)(rgb565 ? (pixel >> 5 & 63) * 255 / 63 : (pixel >> 5 & 31) * 255 / 31);
+            result[dest + 2] = (byte)((pixel >> (rgb565 ? 11 : 10) & 31) * 255 / 31);
+            result[dest + 3] = (byte)(a == 0 || (pixel & 0x8000) != 0 ? 255 : 0);
+            continue;
+          }
           int src = row + x * 3;
           if (bpp < 16)
           {
@@ -79,11 +82,10 @@ internal static class BitmapInterop
           result[dest] = input[src];
           result[dest + 1] = input[src + 1];
           result[dest + 2] = input[src + 2];
+          result[dest + 3] = 255;
         }
-        result[dest + 3] = 255;
       }
-    }
-    return ImageCodec.CreatePixels(width, height, result);
+    });
   }
 
   internal static byte[] Encode(BitmapSource image)

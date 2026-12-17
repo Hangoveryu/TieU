@@ -20,6 +20,11 @@ internal static class Program
   private static int _checks;
   private static string _lab = "";
   private static readonly byte[] Icon = File.ReadAllBytes("assets/icon.png");
+  // Hand-built 1x1 APNG. A red default frame, a blue second frame and an unrelated tEXt chunk.
+  private static readonly byte[] Animated = Convert.FromBase64String(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAG3RFWHRDb21tZW50AFNZTlRIRVRJQy1URVNULU9OTFnfN8cz" +
+    "AAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAAAAAAAAAEACgAAWn8w0AAAAA1JREFUeJxj+M/A8B8ABQAB" +
+    "/4mZPR0AAAAaZmNUTAAAAAEAAAABAAAAAQAAAAAAAAAAAAEACgAAwQzaBAAAABFmZEFUAAAAAnicY2Bg+P8fAAMCAf/1e6XXAAAAAElFTkSuQmCC");
 
   [STAThread]
   private static int Main(string[] args)
@@ -98,6 +103,89 @@ internal static class Program
     return data;
   }
 
+  private static void CheckSafePng(byte[] png)
+  {
+    int pos = 8;
+    while (pos <= png.Length - 12)
+    {
+      int size = png[pos] << 24 | png[pos + 1] << 16 | png[pos + 2] << 8 | png[pos + 3];
+      string type = Encoding.ASCII.GetString(png, pos + 4, 4);
+      Check(size >= 0 && size <= png.Length - pos - 12, "chunk boundary");
+      Check(type is "IHDR" or "PLTE" or "IDAT" or "tRNS" or "IEND", "unexpected export chunk");
+      pos += size + 12;
+      if (type == "IEND") { Check(pos == png.Length, "no trailing content"); return; }
+    }
+    throw new Exception("Missing IEND");
+  }
+
+  private static void ImageSafety()
+  {
+    var archive = ImageCodec.FromPng(Animated);
+    Check(archive.Png.SequenceEqual(Animated), "preserve original archive checksum");
+    var live = ImageCodec.FromClipboardPng(Animated);
+    var exported = ImageCodec.ForClipboard(Animated.Concat(new byte[] { 1, 2, 3 }).ToArray(), out var frame);
+    foreach (var png in new[] { live.Png, live.Thumbnail, archive.Thumbnail, exported })
+    {
+      CheckSafePng(png);
+      Check(Pixels(ImageCodec.Decode(png)).SequenceEqual(new byte[] { 0, 0, 255, 255 }), "visible frame only");
+    }
+    Check(frame.IsFrozen && Pixels(frame).SequenceEqual(Pixels(ImageCodec.Decode(exported))), "shared visible pixels");
+    var safeIcon = ImageCodec.ForClipboard(Icon);
+    CheckSafePng(safeIcon);
+    Check(Pixels(ImageCodec.Decode(safeIcon)).SequenceEqual(Pixels(ImageCodec.Decode(Icon))), "static pixels");
+    var badText = (byte[])Animated.Clone();
+    badText[42] ^= 1;
+    Invalid(() => ImageCodec.FromPng(badText), "ancillary CRC");
+    Invalid(() => ImageCodec.ForClipboard(badText), "no republishing malformed metadata");
+    Invalid(() => ImageCodec.CheckDimensions(16385, 1), "one long side");
+
+    // Two ARGB1555 pixels. Transparent blue must not become visible in a white-background DIB.
+    var color = new byte[60];
+    using (var w = new BinaryWriter(new MemoryStream(color)))
+    {
+      w.Write(56); w.Write(2); w.Write(-1); w.Write((short)1); w.Write((short)16); w.Write(3);
+      w.BaseStream.Position = 40;
+      w.Write(0x7c00); w.Write(0x3e0); w.Write(0x1f); w.Write(0x8000);
+      w.Write((ushort)0x001f); w.Write((ushort)0xfc00);
+    }
+    Check(Pixels(BitmapInterop.Decode(color)).SequenceEqual(new byte[] { 255, 0, 0, 0, 0, 0, 255, 255 }),
+      "one-bit alpha");
+    color[52] = 1;
+    Invalid(() => BitmapInterop.Decode(color), "overlapping alpha mask");
+    color[52] = color[53] = 0;
+    color[16] = 6;
+    Invalid(() => BitmapInterop.Decode(color), "missing required alpha mask");
+    var indexed = new byte[52];
+    Buffer.BlockCopy(SampleDib(2, -1, 1), 0, indexed, 0, 40);
+    indexed[40] = 32;
+    indexed[45] = 49;
+    indexed[48] = 0x40;
+    Check(Pixels(BitmapInterop.Decode(indexed)).SequenceEqual(new byte[] { 32, 0, 0, 255, 0, 49, 0, 255 }),
+      "packed one-bit palette");
+    indexed[32] = 3;
+    Invalid(() => BitmapInterop.Decode(indexed), "palette too large");
+
+    // The last block is partial. Test both scanline orders and BMP padding across boundaries.
+    const int width = 1025, height = 513;
+    int stride = (width * 3 + 3) & ~3;
+    foreach (int signedHeight in new[] { height, -height })
+    {
+      var large = SampleDib(width, signedHeight, 24);
+      for (int y = 0; y < height; y++)
+      {
+        int row = 40 + (signedHeight > 0 ? height - 1 - y : y) * stride;
+        large[row] = (byte)y;
+        large[row + width * 3 - 1] = (byte)(y / 256);
+      }
+      var encoded = ImageCodec.FromDib(large);
+      var decoded = ImageCodec.Decode(encoded.Png);
+      var pixels = Pixels(decoded);
+      Check(decoded.IsFrozen && Enumerable.Range(0, height).All(y =>
+        pixels[y * width * 4] == (byte)y && pixels[(y + 1) * width * 4 - 2] == (byte)(y / 256)),
+        "large image row order and padding");
+    }
+  }
+
   private static void PureTests()
   {
     var policy = new CapturePolicy(excluded: "clip-app.exe,APP2； App3,app2");
@@ -106,7 +194,8 @@ internal static class Program
     Invalid(() => CapturePolicy.ParseExclusions("*.exe"), "wildcard");
     Check(policy.Blocks("APP2", "") && policy.Blocks("other", "app3"), "exclude either owner");
     Check(policy.Blocks("BITWARDEN", "editor") && policy.Blocks("editor", "KeePassXC"), "default secrets");
-    Check(!policy.Blocks("editor", "") && policy.Blocks("", ""), "unknown with exclusions");
+    Check(!policy.Blocks("editor", "") && policy.Blocks("", "") && policy.Blocks("", "editor"),
+      "unknown with exclusions");
     Check(new CapturePolicy(paused: true).Blocks("editor", "editor"), "pause");
     foreach (var text in new[] { " 123456 ", "验证码 3421", "密 码\n一次性密码 1234", "your OTP code is 090000",
       "password = example", "-----BEGIN RSA PRIVATE KEY-----\n...", "ghp_00000000000000000000" })
@@ -150,6 +239,7 @@ internal static class Program
     var legacy = Pixels(BitmapInterop.Decode(BitmapInterop.Encode(ImageCodec.Decode(png))));
     Check(legacy[4] == 255 && legacy[7] == 255 && legacy[2] == 170, "transparent on white");
     Check(ImageCodec.FromDib(SampleDib(1, 4096, 24)).Width == 1, "extreme aspect ratio");
+    ImageSafety();
     var r = new Random(17);
     for (int i = 0; i < 512; i++)
     {
@@ -218,6 +308,7 @@ internal static class Program
     Check(seen.Count == 2, "privacy markers for text and image");
     monitor.Configure(new CapturePolicy(excluded: seen.First().Source));
     await Step("excluded");
+    await Step("excluded_delayed");
     await Task.Delay(150);
     Check(seen.Count == 2, "skip owner");
     monitor.Configure(new CapturePolicy(paused: true));
@@ -236,6 +327,8 @@ internal static class Program
     Check(seen.Skip(5).Select(v => v.Text).SequenceEqual(Enumerable.Range(0, 20).Select(i => "burst-" + i)),
       "ordered 20 copies");
     uint original = GetClipboardSequenceNumber();
+    Check(await ClipboardWriter.WriteTextAsync(hwnd, "stale selection", () => true, original - 1) == 0 &&
+      original == GetClipboardSequenceNumber(), "copy happened while selected record was loading");
     Check(await ClipboardWriter.WriteTextAsync(hwnd, "cancelled", () => false) == 0 &&
       original == GetClipboardSequenceNumber(), "cancelled write");
     int guard = 0;
@@ -248,21 +341,54 @@ internal static class Program
     await Task.Delay(150);
     Check(seen.Count == 25, "race marker excluded");
     uint newText = await ClipboardWriter.WriteTextAsync(hwnd, " \r\n原样 🙂 ", () => true);
-    Log($"Writer pre={original} written={newText} current={GetClipboardSequenceNumber()} ownerAsExpected={GetClipboardOwner() == hwnd}");
+    IntPtr writerOwner = await ClipboardWriter.GetOwnerAsync();
+    Check(writerOwner != IntPtr.Zero && writerOwner != hwnd && GetClipboardOwner() == writerOwner, "writer owns text");
+    Log($"Writer pre={original} written={newText} current={GetClipboardSequenceNumber()} ownerAsExpected={GetClipboardOwner() == writerOwner}");
     Check(newText != 0 && newText == GetClipboardSequenceNumber(), "own sequence");
     await Step("check_text");
     uint newImage = await ClipboardWriter.WriteImageAsync(hwnd, Icon, () => true);
     Check(newImage != 0 && newImage == GetClipboardSequenceNumber(), "own PNG sequence");
+    Check(GetClipboardOwner() == writerOwner, "stable writer window");
     await Step("check_image");
     await Task.Delay(160);
     Check(seen.Count == 25, "ignore own writes");
     await Expect("after", 26);
     Check(seen.Last().Image?.Width == 256, "external repeat after own write");
+    await Step("sensitive_png");
+    await Step("sensitive_dib");
+    await Step("sensitive_delayed");
+    await Step("verify_delayed");
+    await Task.Delay(140);
+    Check(seen.Count == 26, "mixed secret contents suppressed before requesting pixels");
+    await Expect("mixed_regular", 27);
+    Check(seen.Last().Image?.Width == 321, "ordinary mixed copy keeps image priority");
+    monitor.Configure(new CapturePolicy(captureImages: false));
+    await Expect("mixed_no_png", 28);
+    await Expect("mixed_no_dib", 29);
+    Check(seen.Skip(27).All(item => item.Text == "regular" && item.Image == null), "mixed plain text fallback");
+    monitor.Configure(new CapturePolicy(protectSecrets: false));
+    await Expect("mixed_opt_in", 30);
+    Check(seen.Last().Image?.Width == 321, "disabled secret heuristic");
+    await Step("optout_even_unprotected");
+    await Task.Delay(140);
+    Check(seen.Count == 30, "opt-out markers cannot be disabled");
+    Check(await ClipboardWriter.WriteImageAsync(hwnd, Animated, () => true) != 0, "publish safe static frame");
+    await Step("check_animation");
+    await Step("slow_owner");
+    var watch = Stopwatch.StartNew();
+    long heartbeat = -1;
+    var tick = Dispatcher.CurrentDispatcher.InvokeAsync(() => heartbeat = watch.ElapsedMilliseconds);
+    var slow = ClipboardWriter.WriteTextAsync(hwnd, "stale", () => watch.ElapsedMilliseconds < 350);
+    await tick.Task;
+    Check(await slow == 0 && watch.ElapsedMilliseconds >= 450, "late clipboard write cannot trigger paste");
+    Check(heartbeat >= 0 && heartbeat < 350, "delayed owner must not block UI");
+    await Step("verify_slow");
+    Log($"Slow previous owner elapsed={watch.ElapsedMilliseconds} ms UI heartbeat={heartbeat} ms");
     Check(errors.IsEmpty, "unexpected monitor error " + string.Join(",", errors));
     monitor.Dispose();
     await Step("after_close");
     await Task.Delay(140);
-    Check(seen.Count == 26, "stopped");
+    Check(seen.Count == 30, "stopped");
     Log("Private delivery: 20/20 ordered, image/text/markers/pause/close passed.");
   }
 }

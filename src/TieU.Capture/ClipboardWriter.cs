@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using static TieU.Capture.ClipboardNative;
 
 namespace TieU.Capture;
@@ -11,65 +15,123 @@ namespace TieU.Capture;
 public static class ClipboardWriter
 {
   private static readonly int[] Delays = { 10, 20, 40, 80, 120 };
+  private static readonly Lazy<Task<HwndSource>> Host = new(StartThread);
+  private static int _busy;
   public static uint CurrentSequence => GetClipboardSequenceNumber();
 
-  public static Task<uint> WriteTextAsync(IntPtr owner, string value, Func<bool> current)
+  public static async Task<IntPtr> GetOwnerAsync() => (await Host.Value).Handle;
+
+  public static Task<uint> WriteTextAsync(IntPtr owner, string value, Func<bool> current, uint? expectedSequence = null)
   {
     if (string.IsNullOrEmpty(value) || value.Length > ClipboardMonitor.MaxTextLength || value.IndexOf('\0') >= 0)
       throw new ArgumentException("文本为空或超出限制");
-    var bytes = new UnicodeEncoding(false, false, true).GetBytes(value + '\0');
-    return PublishAsync(owner, current, GetClipboardSequenceNumber(), (UnicodeText, bytes));
+    return WriteAsync(owner, current, expectedSequence, blocks =>
+      blocks.Add(new Block(UnicodeText, new UnicodeEncoding(false, false, true).GetBytes(value + '\0'))));
   }
 
-  public static async Task<uint> WriteImageAsync(IntPtr owner, byte[] bytes, Func<bool> current)
-  {
-    uint before = GetClipboardSequenceNumber();
-    var dib = await Task.Run(() => BitmapInterop.Encode(ImageCodec.Decode(bytes)));
-    return await PublishAsync(owner, current, before, (Png, bytes), (Dib, dib));
-  }
-
-  private static async Task<uint> PublishAsync(IntPtr owner, Func<bool> current, uint before,
-    params (uint Format, byte[] Data)[] formats)
-  {
-    GetWindowThreadProcessId(owner, out uint pid);
-    if (owner == IntPtr.Zero || pid != GetCurrentProcessId()) throw new ArgumentException("无效的应用窗口");
-    if (!current()) return 0;
-    var blocks = new List<Block>();
-    try
+  public static Task<uint> WriteImageAsync(IntPtr owner, byte[] bytes, Func<bool> current, uint? expectedSequence = null) =>
+    WriteAsync(owner, current, expectedSequence, blocks =>
     {
-      // Prepare memory before emptying. Advertise opt-outs first so a failed write cannot
-      // leave a partial item with no history or cloud protection markers.
-      var zero = new byte[4];
-      blocks.Add(new Block(Exclude, zero));
-      blocks.Add(new Block(History, zero));
-      blocks.Add(new Block(Cloud, zero));
-      blocks.Add(new Block(Ignore, zero));
-      foreach (var format in formats) blocks.Add(new Block(format.Format, format.Data));
+      var safe = ImageCodec.ForClipboard(bytes, out var pixels);
+      blocks.Add(new Block(Png, safe));
+      blocks.Add(new Block(Dib, BitmapInterop.Encode(pixels)));
+    });
 
-      for (int attempt = 0; ; ++attempt)
-      {
-        if (!current() || GetClipboardSequenceNumber() != before) return 0;
-        if (OpenClipboard(owner)) break;
-        if (attempt >= Delays.Length) throw new InvalidOperationException("剪贴板正忙");
-        await Task.Delay(Delays[attempt]);
-      }
+  // EmptyClipboard can synchronously call WM_DESTROYCLIPBOARD in a stalled external process.
+  // Isolate that cost from both the WPF UI and the independent notification thread.
+  private static Task<HwndSource> StartThread()
+  {
+    var ready = new TaskCompletionSource<HwndSource>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var thread = new Thread(() =>
+    {
       try
       {
-        if (!current() || GetClipboardSequenceNumber() != before) return 0;
-        if (!EmptyClipboard()) throw new InvalidOperationException("无法写入剪贴板");
-        foreach (var block in blocks) block.Transfer();
+        using var host = new HwndSource(new HwndSourceParameters("TieU.ClipboardWriter.2")
+        {
+          ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 0, Height = 0
+        });
+        ready.TrySetResult(host);
+        Dispatcher.Run();
       }
-      finally { CloseClipboard(); }
-      // Closing can synthesize formats and increment the sequence again. Use the final
-      // number only if this exact owner still holds it across two consecutive reads.
-      uint sequence = GetClipboardSequenceNumber();
-      return sequence != before && GetClipboardOwner() == owner &&
-        GetClipboardSequenceNumber() == sequence ? sequence : 0;
-    }
-    finally
+      catch (Exception error) { ready.TrySetException(error); }
+    }) { IsBackground = true, Name = "TieU clipboard writer" };
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    return ready.Task;
+  }
+
+  // 'current' authorizes replacement only before the commit. The caller independently
+  // revalidates its target and the new sequence before sending any input.
+  private static async Task<uint> WriteAsync(IntPtr owner, Func<bool> current, uint? expectedSequence,
+    Action<List<Block>> prepare)
+  {
+    uint before = GetClipboardSequenceNumber();
+    IntPtr previousOwner = GetClipboardOwner();
+    if (GetClipboardSequenceNumber() != before || (expectedSequence.HasValue && expectedSequence.Value != before))
+      return 0;
+    GetWindowThreadProcessId(owner, out uint pid);
+    if (owner == IntPtr.Zero || pid != GetCurrentProcessId()) throw new ArgumentException("无效的应用窗口");
+    if (!current() || Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return 0;
+    try
     {
-      foreach (var block in blocks) block.Dispose();
+      var host = await Host.Value;
+      if (!current() || GetClipboardSequenceNumber() != before) return 0;
+      var blocks = new List<Block>();
+      try
+      {
+        await host.Dispatcher.InvokeAsync(() =>
+        {
+          var zero = new byte[4];
+          blocks.Add(new Block(Exclude, zero));
+          blocks.Add(new Block(History, zero));
+          blocks.Add(new Block(Cloud, zero));
+          blocks.Add(new Block(Ignore, zero));
+          prepare(blocks);
+        });
+        if (!current() || GetClipboardSequenceNumber() != before) return 0;
+        using var cancelled = new CancellationTokenSource();
+        int committing = 0;
+        var timer = Stopwatch.StartNew();
+        var write = host.Dispatcher.InvokeAsync(() =>
+        {
+          for (int attempt = 0; ; ++attempt)
+          {
+            if (cancelled.IsCancellationRequested || GetClipboardSequenceNumber() != before ||
+                timer.ElapsedMilliseconds >= 450) return 0u;
+            if (OpenClipboard(host.Handle)) break;
+            if (attempt >= Delays.Length) throw new InvalidOperationException("剪贴板正忙");
+            Thread.Sleep(Delays[attempt]);
+          }
+          try
+          {
+            Interlocked.Exchange(ref committing, 1);
+            if (cancelled.IsCancellationRequested || GetClipboardOwner() != previousOwner || GetClipboardSequenceNumber() != before ||
+                timer.ElapsedMilliseconds >= 450) return 0u;
+            if (!EmptyClipboard()) throw new InvalidOperationException("无法写入剪贴板");
+            // This operation is now irreversible. Complete the format group, even on a
+            // late owner response. The caller must never paste after the deadline.
+            foreach (var block in blocks) block.Transfer();
+          }
+          finally { CloseClipboard(); }
+          uint sequence = GetClipboardSequenceNumber();
+          return sequence != before && GetClipboardOwner() == host.Handle &&
+            GetClipboardSequenceNumber() == sequence ? sequence : 0u;
+        }).Task;
+        while (!write.IsCompleted)
+        {
+          await Task.WhenAny(write, Task.Delay(16));
+          if (!write.IsCompleted && Volatile.Read(ref committing) == 0)
+          {
+            try { if (!current()) cancelled.Cancel(); }
+            catch { cancelled.Cancel(); await write; throw; }
+          }
+        }
+        uint result = await write;
+        return timer.ElapsedMilliseconds < 450 && !cancelled.IsCancellationRequested ? result : 0;
+      }
+      finally { foreach (var block in blocks) block.Dispose(); }
     }
+    finally { Interlocked.Exchange(ref _busy, 0); }
   }
 
   private sealed class Block : IDisposable

@@ -142,7 +142,7 @@ public sealed class ClipboardMonitor : IDisposable
     return IntPtr.Zero;
   }
 
-  private void Read(uint version, CapturePolicy policy, long timestamp, int attempt)
+  private void Read(uint version, CapturePolicy policy, long timestamp, int attempt, IntPtr? checkedOwner = null)
   {
     if (_stopped || policy != _policy || version != GetClipboardSequenceNumber()) return;
     if (!OpenClipboard(_window))
@@ -153,64 +153,91 @@ public sealed class ClipboardMonitor : IDisposable
         (sender, _) =>
         {
           ((DispatcherTimer)sender!).Stop();
-          Read(version, policy, timestamp, attempt + 1);
+          Read(version, policy, timestamp, attempt + 1, checkedOwner);
         }, _dispatcher!);
       return;
     }
 
+    Packet? packet;
+    IntPtr? verifyImage;
     try
     {
-      if (version != GetClipboardSequenceNumber() || IgnoreByFormat()) return;
-      IntPtr owner = GetClipboardOwner();
-      if (owner != IntPtr.Zero)
+      // Keep UI callbacks, Unicode validation, secret detection and decoding outside the lock.
+      try { packet = ReadOpen(version, policy, timestamp, checkedOwner, out verifyImage); }
+      finally { CloseClipboard(); }
+      if (packet == null || _stopped || policy != _policy) return;
+      if (verifyImage.HasValue)
       {
-        GetWindowThreadProcessId(owner, out uint pid);
-        if (pid == GetCurrentProcessId()) return;
+        // Office-style copies may have a picture of exactly the text we would suppress.
+        // Check that text before asking the owner to render any image, then reacquire only
+        // this sequence and owner. A failed guard never falls back to an unchecked image.
+        uint sequence = _seen;
+        string? text = ReadText(packet.Payload);
+        if (text != null && !policy.IsSensitive(text))
+          Read(sequence, policy, timestamp, attempt, verifyImage);
+        return;
       }
-      string source = AppName(owner);
-      string foreground = AppName(GetForegroundWindow());
-      if (policy.Blocks(source, foreground)) return;
-      if (source.Length == 0) source = foreground;
-      if (!policy.RememberSource) source = string.Empty;
-
-      uint format;
-      int limit;
-      if (IsClipboardFormatAvailable(Png))
+      if (Interlocked.Add(ref _bytes, packet.Payload.Length) > BufferLimit || !_packets.TryAdd(packet))
       {
-        if (!policy.CaptureImages) return;
-        format = Png;
-        limit = ImageCodec.MaxPng;
-      }
-      else if (IsClipboardFormatAvailable(Dib) || IsClipboardFormatAvailable(DibV5))
-      {
-        if (!policy.CaptureImages) return;
-        format = IsClipboardFormatAvailable(DibV5) ? DibV5 : Dib;
-        limit = ImageCodec.MaxDib;
-      }
-      else if (IsClipboardFormatAvailable(UnicodeText))
-      {
-        format = UnicodeText;
-        limit = (MaxTextLength + 1) * 2 + 64;
-      }
-      else return;
-
-      var payload = ReadBlock(format, limit);
-      // A delayed render may have changed the sequence while this window held the clipboard.
-      // Re-check opt-outs before accepting the bytes. No clipboard handle escapes this scope.
-      if (owner != GetClipboardOwner() || IgnoreByFormat() || policy != _policy || _stopped) return;
-      _seen = GetClipboardSequenceNumber();
-      if (payload == null || payload.Length == 0) return;
-      if (Interlocked.Add(ref _bytes, payload.Length) > BufferLimit ||
-          !_packets.TryAdd(new Packet(payload, format, policy, source, timestamp)))
-      {
-        Interlocked.Add(ref _bytes, -payload.Length);
+        Interlocked.Add(ref _bytes, -packet.Payload.Length);
         Report(CaptureIssue.Overloaded);
       }
     }
+    catch (QueueFullException) { Report(CaptureIssue.Overloaded); }
     catch (InvalidDataException) { Report(CaptureIssue.TooLarge); }
     catch (Exception) { Report(CaptureIssue.BadFormat); }
-    finally { CloseClipboard(); }
   }
+
+  private Packet? ReadOpen(uint version, CapturePolicy policy, long timestamp, IntPtr? checkedOwner,
+    out IntPtr? verifyImage)
+  {
+    verifyImage = null;
+    if (version != GetClipboardSequenceNumber() || _stopped || policy != _policy) return null;
+    IntPtr owner = GetClipboardOwner();
+    if (checkedOwner.HasValue && owner != checkedOwner.Value) return null;
+    if (owner != IntPtr.Zero)
+    {
+      GetWindowThreadProcessId(owner, out uint pid);
+      if (pid == GetCurrentProcessId()) return null;
+    }
+    string source = AppName(owner);
+    string foreground = AppName(GetForegroundWindow());
+    // Even reading a privacy format via GetClipboardData may trigger delayed rendering.
+    if (policy.Blocks(source, foreground) || IgnoreByFormat()) return null;
+    if (_stopped || policy != _policy || owner != GetClipboardOwner()) return null;
+    if (source.Length == 0) source = foreground;
+    if (!policy.RememberSource) source = string.Empty;
+
+    uint format = 0;
+    if (policy.CaptureImages)
+    {
+      if (IsClipboardFormatAvailable(Png)) format = Png;
+      else if (IsClipboardFormatAvailable(DibV5)) format = DibV5;
+      else if (IsClipboardFormatAvailable(Dib)) format = Dib;
+    }
+    if (format == 0)
+    {
+      if (checkedOwner.HasValue || !IsClipboardFormatAvailable(UnicodeText)) return null;
+      format = UnicodeText;
+    }
+    else if (!checkedOwner.HasValue && policy.ProtectSecrets && IsClipboardFormatAvailable(UnicodeText))
+    {
+      verifyImage = owner;
+      format = UnicodeText;
+    }
+
+    if (_packets.Count >= _packets.BoundedCapacity) throw new QueueFullException();
+    int limit = format == UnicodeText ? (MaxTextLength + 1) * 2 + 64 :
+      format == Png ? ImageCodec.MaxPng : ImageCodec.MaxDib;
+    var payload = ReadBlock(format, limit, BufferLimit - Volatile.Read(ref _bytes));
+    // A delayed render can change the sequence. Never keep a clipboard handle beyond this lock.
+    if (_stopped || policy != _policy || owner != GetClipboardOwner() || IgnoreByFormat()) return null;
+    _seen = GetClipboardSequenceNumber();
+    if (payload == null || payload.Length == 0) return null;
+    return new Packet(payload, format, policy, source, timestamp);
+  }
+
+  private sealed class QueueFullException : Exception { }
 
   private static bool IgnoreByFormat()
   {
@@ -222,13 +249,14 @@ public sealed class ClipboardMonitor : IDisposable
     return block == null || block.Length < 4 || BitConverter.ToUInt32(block, 0) != 1;
   }
 
-  private static byte[]? ReadBlock(uint format, int limit)
+  private static byte[]? ReadBlock(uint format, int limit, int available = int.MaxValue)
   {
     var memory = GetClipboardData(format);
     if (memory == IntPtr.Zero) return null;
     ulong size = GlobalSize(memory).ToUInt64();
     if (size == 0) return null;
     if (size > (ulong)limit) throw new InvalidDataException();
+    if (available <= 0 || size > (ulong)available) throw new QueueFullException();
     var pointer = GlobalLock(memory);
     if (pointer == IntPtr.Zero) return null;
     try
@@ -264,7 +292,7 @@ public sealed class ClipboardMonitor : IDisposable
         }
         else
         {
-          image = packet.Format == Png ? ImageCodec.FromPng(packet.Payload) : ImageCodec.FromDib(packet.Payload);
+          image = packet.Format == Png ? ImageCodec.FromClipboardPng(packet.Payload) : ImageCodec.FromDib(packet.Payload);
         }
         if (_stopped || packet.Policy != _policy) continue;
         try
@@ -273,6 +301,7 @@ public sealed class ClipboardMonitor : IDisposable
         }
         catch (Exception) { Report(CaptureIssue.SaveFailed); }
       }
+      catch (ImageCodec.ImageLimitException) { Report(CaptureIssue.TooLarge); }
       catch (Exception) { Report(CaptureIssue.BadFormat); }
       finally { Interlocked.Add(ref _bytes, -packet.Payload.Length); }
     }
