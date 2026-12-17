@@ -44,6 +44,53 @@ internal static partial class Program
     return path;
   }
 
+  static void ThemePresets()
+  {
+    const string key = "theme_preset";
+    string path = Temp("themes.db");
+    string backup = Temp("themes-backup.db");
+    string old = Temp("themes-v2.0.db");
+    using (var local = new ClipStore(path))
+    {
+      local.SetSetting("theme", "dark");
+      local.RecordText("unchanged", "", Now);
+      local.Backup(old);
+      Check(local.GetSetting(key) == null);
+      foreach (string preset in new[] { "sky", "ink", "wheat", "pine", "polar", "peach" })
+      {
+        local.SetSetting(key, preset);
+        Check(local.GetSetting(key) == preset && local.GetSetting("theme") == "dark");
+      }
+      foreach (string invalid in new[] { "", "dark", "SKY", "sky ", "unknown" })
+        Reject<ArgumentException>(() => local.SetSetting(key, invalid));
+      Check(local.GetSetting(key) == "peach" && local.Get(1)?.Text == "unchanged");
+      local.Backup(backup);
+    }
+    using (var reopened = new ClipStore(path))
+    {
+      Check(reopened.GetSetting(key) == "peach");
+      reopened.SetSetting(key, "sky");
+      Check(reopened.Import(backup, Temp("themes-before.db"), Decode).Settings == 0);
+      Check(reopened.GetSetting(key) == "sky");
+    }
+    using (var prior = new ClipStore(Temp("themes-prior.db")))
+    {
+      Check(prior.Import(old, Temp("themes-old-before.db"), Decode).Settings == 1);
+      Check(prior.GetSetting(key) == null && prior.GetSetting("theme") == "dark");
+      prior.SetSetting("theme", "system");
+      Check(prior.Import(backup, Temp("themes-fill-before.db"), Decode).Settings == 1);
+      Check(prior.GetSetting(key) == "peach" && prior.GetSetting("theme") == "system");
+    }
+    using (var invalid = OpenFile(backup))
+      Sql(invalid, "UPDATE settings SET value='unsupported' WHERE key='theme_preset'");
+    using (var clean = new ClipStore(Temp("themes-clean.db")))
+    {
+      Check(clean.Import(backup, Temp("themes-clean-before.db"), Decode).Settings == 1);
+      Check(clean.GetSetting(key) == null && clean.GetSetting("theme") == "dark");
+    }
+    Console.WriteLine("PASS six theme presets, independent mode, reopen, previous backup and local selection");
+  }
+
   static void BackupAndMerge()
   {
     string exported = Temp("backup.db");
@@ -136,12 +183,13 @@ internal static partial class Program
     string unusual = Legacy("legacy-high-id");
     using (var plain = OpenFile(unusual)) Sql(plain, """
       UPDATE clips SET id=9223372036854775806 WHERE id=4;
+      INSERT INTO settings VALUES('theme_preset','pine');
       UPDATE settings SET value='unsupported' WHERE key IN ('retention_days','theme')
       """);
     using (var safe = new ClipStore(Temp("safe-ids.db")))
     {
       var imported = safe.Import(unusual, Temp("safe-ids-before.db"), Decode);
-      Check(imported.Added == 3 && imported.Settings == 0);
+      Check(imported.Added == 3 && imported.Settings == 0 && safe.GetSetting("theme_preset") == null);
       Check(safe.RecordText("next", "", Now).Id == 4);
       Check(safe.RecordText("after", "", Now).Id == 5);
     }

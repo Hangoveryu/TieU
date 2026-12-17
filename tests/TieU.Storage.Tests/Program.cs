@@ -29,6 +29,7 @@ internal static partial class Program
       Expiration();
       ConfirmedClear();
       Limits();
+      ThemePresets();
       BackupAndMerge();
       LegacyImport();
       LegacyRejections();

@@ -11,6 +11,7 @@ internal sealed class Preferences
   public const string DefaultKey = "Alt+C";
   public bool UseWinV { get; set; }
   public string Theme { get; set; } = "system";
+  public string ThemePreset { get; set; } = "sky";
   public string Shortcut { get; set; } = DefaultKey;
   public bool ProtectSecrets { get; set; } = true;
   public bool RememberSource { get; set; } = true;
@@ -33,6 +34,8 @@ internal sealed class Preferences
     p.UseWinV = db.GetSetting("use_win_v") == "1";
     string? theme = db.GetSetting("theme");
     if (theme is "light" or "dark") p.Theme = theme;
+    string? preset = db.GetSetting("theme_preset");
+    if (preset != null && ClipStore.IsThemePreset(preset)) p.ThemePreset = preset;
     if (GlobalHotKey.TryNormalize(db.GetSetting("shortcut") ?? "", out string normalized))
       p.Shortcut = normalized;
     p.Days = db.GetSetting("retention_days") switch { "1" => 1, "3" => 3, _ => 5 };

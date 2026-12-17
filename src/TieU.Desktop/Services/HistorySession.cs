@@ -281,6 +281,7 @@ internal sealed class HistorySession : IDisposable
       // changes (e.g. pause) may have been made while the import was in flight.
       Preferences.Days = merged.Days;
       Preferences.Theme = merged.Theme;
+      Preferences.ThemePreset = merged.ThemePreset;
       ApplyPreferences();
       Changed?.Invoke();
       return result;

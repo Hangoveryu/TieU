@@ -166,9 +166,13 @@ public sealed partial class ClipStore : IDisposable
       ("key", key), ("value", value));
   }
 
+  internal static bool IsThemePreset(string value) =>
+    value is "sky" or "ink" or "wheat" or "pine" or "polar" or "peach";
+
   static bool ValidSetting(string key, string value) => key switch
   {
     "theme" => value is "system" or "dark" or "light",
+    "theme_preset" => IsThemePreset(value),
     "retention_days" => value is "1" or "3" or "5",
     _ => true
   };

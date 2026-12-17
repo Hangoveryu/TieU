@@ -111,16 +111,18 @@ public sealed partial class ClipStore
     }
     if (result.Added + result.Merged != source.Number("SELECT count(*) FROM clips"))
       throw new InvalidDataException("来源记录数校验失败。");
-    result.Settings = ImportSettings(source, wasEmpty);
+    result.Settings = ImportSettings(source, wasEmpty, legacy);
     tx.Commit();
     return result;
   }
 
-  int ImportSettings(SqliteConnection source, bool wasEmpty)
+  int ImportSettings(SqliteConnection source, bool wasEmpty, bool legacy)
   {
     int count = 0;
-    foreach (string key in new[] { "retention_days", "theme" })
+    foreach (string key in new[] { "retention_days", "theme", "theme_preset" })
     {
+      // 1.x 没有主题预设，同名字段没有已知含义。
+      if (legacy && key == "theme_preset") continue;
       if ((key == "retention_days" && !wasEmpty) || GetSetting(key) != null) continue;
       object? raw = source.Value("SELECT CAST(value AS BLOB) FROM settings WHERE key=@key AND typeof(value)='text'", ("key", key));
       if (!(raw is byte[] bytes)) continue;
