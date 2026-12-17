@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/Desktop/">
+    <Project Path="src/TieU.Capture/TieU.Capture.csproj" />
+    <Project Path="src/TieU.Input/TieU.Input.csproj" />
+    <Project Path="src/TieU.Storage/TieU.Storage.csproj" />
+    <Project Path="src/TieU.Desktop/TieU.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="tests/TieU.Capture.Tests/TieU.Capture.Tests.csproj" />
+    <Project Path="tests/TieU.Input.Tests/TieU.Input.Tests.csproj" />
+    <Project Path="tests/TieU.Storage.Tests/TieU.Storage.Tests.csproj" />
+    <Project Path="tests/TieU.Desktop.Tests/TieU.Desktop.Tests.csproj" />
+    <Project Path="tests/TieU.Foreground.Tests/TieU.Foreground.Tests.csproj" />
+    <Project Path="tools/bench-storage/TieU.Storage.Bench.csproj" />
+  </Folder>
+</Solution>
