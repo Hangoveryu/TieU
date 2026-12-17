@@ -37,6 +37,7 @@ public sealed class FocusTarget
   public IntPtr Window => Identity.Root;
   public Rectangle? Anchor { get; internal set; }
   public bool IsCaret => Identity.IsCaret;
+  public bool TextOnly => Identity.TextOnly;
 
   internal WindowIdentity Identity { get; }
   internal EditorEvidence? Evidence { get; set; }
@@ -51,7 +52,7 @@ internal enum RestoredFocus { Pending, Exact, Different }
 
 internal sealed class WindowIdentity(
   IntPtr root, IntPtr focus, uint processId, uint threadId, long birth, string name,
-  EditorKind kind, Rectangle? anchor, bool isCaret)
+  EditorKind kind, Rectangle? anchor, bool isCaret, bool textOnly = false)
 {
   internal IntPtr Root { get; } = root;
   internal IntPtr Focus { get; } = focus;
@@ -62,6 +63,7 @@ internal sealed class WindowIdentity(
   internal EditorKind Kind { get; } = kind;
   internal Rectangle? Anchor { get; } = anchor;
   internal bool IsCaret { get; } = isCaret;
+  internal bool TextOnly { get; } = textOnly;
 }
 
 internal sealed class EditorEvidence(int[] runtimeId, int controlType, Rectangle? bounds, bool editable)

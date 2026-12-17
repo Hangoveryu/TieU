@@ -155,6 +155,7 @@ internal static partial class Program
     Check(captured.Kind == EditorKind.NativeEdit && captured.ProcessId == pid && captured.Birth > 0 &&
       captured.Focus == editor && captured.Name.Length > 0 && !captured.Name.Contains("\\"),
       "native Edit and process identity");
+    Check(new FocusTarget(captured, () => 0).TextOnly, "plain EDIT has no image target");
     Check(captured.IsCaret && captured.Anchor != null && Native.GetWindowRect(editor, out var bounds) &&
       bounds.Bounds.Contains(captured.Anchor.Value), "fixture caret inside physical edit bounds");
     var panel = PanelPlacement.GetBounds(new FocusTarget(captured, () => 0), 404, 536);

@@ -21,7 +21,7 @@ internal sealed class WindowsFocusSystem : IFocusSystem
   };
   private static readonly HashSet<string> NativeEdits = new(StringComparer.OrdinalIgnoreCase)
   {
-    "Edit", "RichEdit", "RichEdit20A", "RichEdit20W", "RichEdit50W", "RichEditD2D", "RichEditD2DPT"
+    "RichEdit", "RichEdit20A", "RichEdit20W", "RichEdit50W", "RichEditD2D", "RichEditD2DPT"
   };
 
   private readonly uint self = Native.GetCurrentProcessId();
@@ -64,7 +64,8 @@ internal sealed class WindowsFocusSystem : IFocusSystem
     var focus = IntPtr.Zero;
     Rectangle? anchor = null;
     bool caret = false;
-    WindowIdentity Make(EditorKind kind) => new(root, focus, pid, thread, birth, name, kind, anchor, caret);
+    WindowIdentity Make(EditorKind kind, bool textOnly = false) =>
+      new(root, focus, pid, thread, birth, name, kind, anchor, caret, textOnly);
     if (!Native.GuiInfo.Read(thread, out var gui) || gui.Active != root) return Make(EditorKind.None);
     focus = gui.Focus;
     if (gui.Caret != IntPtr.Zero && Belongs(gui.Caret, root, pid))
@@ -82,7 +83,7 @@ internal sealed class WindowsFocusSystem : IFocusSystem
     if (!IsNativeEditor(kind)) return Make(EditorKind.Automation);
     if (anchor == null && Native.GetWindowRect(focus, out var frame) && frame.Right > frame.Left && frame.Bottom > frame.Top)
       anchor = frame.Bounds;
-    return Make(Writable(focus) ? EditorKind.NativeEdit : EditorKind.None);
+    return Make(Writable(focus) ? EditorKind.NativeEdit : EditorKind.None, IsPlainEdit(kind));
   }
 
   public IDisposable? Watch(WindowIdentity window, Action revoke) => WindowWatch.Start(window, self, revoke);
@@ -147,8 +148,12 @@ internal sealed class WindowsFocusSystem : IFocusSystem
       ? PasteOutcome.Sent : PasteOutcome.Unconfirmed;
   }
 
+  internal static bool IsPlainEdit(string name) =>
+    name.Equals("Edit", StringComparison.OrdinalIgnoreCase) ||
+    name.StartsWith("WindowsForms10.EDIT.", StringComparison.OrdinalIgnoreCase);
+
   internal static bool IsNativeEditor(string name) =>
-    NativeEdits.Contains(name) || name.StartsWith("WindowsForms10.EDIT.", StringComparison.OrdinalIgnoreCase) ||
+    NativeEdits.Contains(name) || IsPlainEdit(name) ||
     name.StartsWith("WindowsForms10.RichEdit50W.", StringComparison.OrdinalIgnoreCase) ||
     name.StartsWith("WindowsForms10.RichEdit20W.", StringComparison.OrdinalIgnoreCase);
 

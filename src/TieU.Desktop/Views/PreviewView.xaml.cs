@@ -19,6 +19,7 @@ public partial class PreviewView : UserControl
   private ClipItem? _item;
   private string _original = "";
   private bool _isImage;
+  internal bool IsImage => _isImage;
   private bool _fit = true;
   private double _scale = 1;
   private int _version;
@@ -26,10 +27,9 @@ public partial class PreviewView : UserControl
   public PreviewView() => InitializeComponent();
   internal void Setup(MainWindow parent) => _parent = parent;
 
-  internal void SetTarget(string target)
+  internal void SetTarget(bool paste, string target, bool textOnly)
   {
-    bool paste = target != "仅复制";
-    Place.Text = paste ? target : "仅写入剪贴板";
+    Place.Text = paste ? target : textOnly ? "原输入框只接受文字" : "仅写入剪贴板";
     Default.Content = paste ? "回贴" : "复制";
     Copy.Visibility = paste ? Visibility.Visible : Visibility.Collapsed;
   }
@@ -95,6 +95,7 @@ public partial class PreviewView : UserControl
   internal void Clear()
   {
     _version++;
+    _isImage = false;
     _item = null;
     Picture.Source = null;
     _original = "";

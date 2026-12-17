@@ -43,6 +43,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   internal FocusTarget? DestinationTarget => _target;
   private ContextMenu? _menu;
   private bool CanPaste => Prefs.AutoPaste && _target?.CanPaste == true;
+  private bool CanSend(bool image) => CanPaste && !(image && _target!.TextOnly);
+  private (FocusTarget? Target, bool Send, bool TextOnly, bool Auto)? _destinationState;
   private bool InHistory => Library.Visibility == Visibility.Visible;
   private bool Animated => Prefs.Motion && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
   private string _word = "";
@@ -290,18 +292,24 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private void UpdateTarget()
   {
+    bool image = Preview.Visibility == Visibility.Visible ? Preview.IsImage : Selection?.IsImage == true;
+    bool send = CanSend(image);
+    bool textOnly = !send && CanPaste;
+    var state = (_target, send, textOnly, Prefs.AutoPaste);
+    if (_destinationState == state) return;
+    _destinationState = state;
     string label = _target == null ? "" : ClipRow.DisplayName(_target.ProcessName);
     if (label == "") label = "原输入框";
-    string target = CanPaste ? "回贴到 " + label : "仅复制";
+    string target = send ? "回贴到 " + label : "仅复制";
     Destination.Text = target;
-    CopyButton.Visibility = CanPaste ? Visibility.Visible : Visibility.Collapsed;
-    Destination.SetResourceReference(ForegroundProperty, CanPaste ? "AccentInk" : "Secondary");
-    Destination.ToolTip = CanPaste ? "按 Enter 或单击记录，" + target :
+    CopyButton.Visibility = send ? Visibility.Visible : Visibility.Collapsed;
+    Destination.SetResourceReference(ForegroundProperty, send ? "AccentInk" : "Secondary");
+    Destination.ToolTip = send ? "按 Enter 或单击记录，" + target :
+      textOnly ? "原输入框只接受文字，图片将复制到剪贴板" :
       Prefs.AutoPaste ? "先点选需要输入的位置，再用快捷键唤起贴友" : "已在设置中关闭自动回贴";
-    TargetGlyph.Kind = CanPaste ? "ArrowReply" : "Clipboard";
-    DefaultAction.Text = CanPaste ? "回贴" : "复制";
-    Preview.SetTarget(target);
-    UpdateCommands();
+    TargetGlyph.Kind = send ? "ArrowReply" : "Clipboard";
+    DefaultAction.Text = send ? "回贴" : "复制";
+    Preview.SetTarget(send, target, textOnly);
   }
 
   private void EnterRow(object sender, MouseEventArgs e)
@@ -324,7 +332,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     BannerText.Text = notice ?? "";
     BannerAction.Content = paused ? "继续记录" : "查看设置";
     Banner.Visibility = notice != null && InHistory ? Visibility.Visible : Visibility.Collapsed;
-    UpdateTarget();
+    UpdateCommands();
     if (Options.IsVisible) Options.RefreshState();
     if (Empty.IsVisible) UpdateEmpty();
   }

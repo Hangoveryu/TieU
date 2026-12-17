@@ -98,6 +98,9 @@ internal static partial class Program
     Check(WindowsFocusSystem.IsNativeEditor("Edit") && WindowsFocusSystem.IsNativeEditor("RICHEDIT50W") &&
       !WindowsFocusSystem.IsNativeEditor("NonEditable") && !WindowsFocusSystem.IsNativeEditor("ComboBox"),
       "native edit class allow-list");
+    Check(WindowsFocusSystem.IsPlainEdit("EDIT") && WindowsFocusSystem.IsPlainEdit("WindowsForms10.EDIT.app.0") &&
+      !WindowsFocusSystem.IsPlainEdit("RichEdit50W") && !WindowsFocusSystem.IsPlainEdit("WindowsForms10.RichEdit50W.app.0"),
+      "plain text controls cannot accept a bitmap");
     Check(Marshal.SizeOf<Native.Key>() == 40 && Marshal.SizeOf<Native.GuiInfo>() == 72,
       "x64 INPUT and GUITHREADINFO layout");
   }

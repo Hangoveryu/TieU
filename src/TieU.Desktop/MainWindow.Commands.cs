@@ -115,7 +115,7 @@ public partial class MainWindow
     _interacted = true;
     History.SelectedIndex = row.Index;
     var menu = CreateMenu(anchor, mouse);
-    if (CanPaste) AddAction(menu, "回贴到输入框", "ArrowReply", () => CommitAsync(item.Id), "Enter");
+    if (CanSend(row.IsImage)) AddAction(menu, "回贴到输入框", "ArrowReply", () => CommitAsync(item.Id), "Enter");
     AddAction(menu, "仅复制", "Copy", () => CommitAsync(item.Id, copyOnly: true), "Ctrl+C");
     AddAction(menu, item.Kind == ClipKind.Image ? "预览图片" : "预览与编辑", "Eye", () => PreviewAsync(item.Id), "F2");
     if (item.Kind != ClipKind.Image)
@@ -237,6 +237,7 @@ public partial class MainWindow
       if (clip == null) { Notify("记录已不存在"); await ReloadAsync(); return; }
       SetPage(Preview, clip.Kind == ClipKind.Image ? "图片预览" : "文本预览");
       await Preview.OpenAsync(clip);
+      UpdateTarget();
     }
     catch (Exception error)
     {
@@ -272,6 +273,7 @@ public partial class MainWindow
       if (text.Length == 0) { Notify("合并内容过长，请减少选择"); return; }
       SetPage(Preview, "合并预览");
       Preview.OpenMerged(text, ids.Length);
+      UpdateTarget();
     }
     catch (Exception error) { Fail("merge", error); }
   }
@@ -310,7 +312,9 @@ public partial class MainWindow
       if (!current()) return;
       if (sequence == 0) { Notify("剪贴板有变化或响应太慢，已取消回贴"); return; }
       PasteOutcome? result = null;
-      if (target != null)
+      // WM_PASTE may return normally on a plain EDIT that cannot consume an image.
+      bool textOnly = target?.TextOnly == true && text == null;
+      if (target != null && !textOnly)
         result = await _session.Focus.TryPasteAsync(target, sequence, current);
       if (!current()) return;
       if (result == PasteOutcome.Sent && !_fixed) { Conceal(); return; }
@@ -326,6 +330,7 @@ public partial class MainWindow
         PasteOutcome.ClipboardChanged => "剪贴板已有新内容，未发送",
         PasteOutcome.Unconfirmed => "发送结果不确定，请检查原输入框",
         PasteOutcome.ModifiersHeld => "组合键尚未松开，已改为仅复制",
+        null when textOnly => "原输入框只接受文字，图片已复制",
         null => "已复制到剪贴板",
         _ => "无法确认原输入框，已改为仅复制"
       });

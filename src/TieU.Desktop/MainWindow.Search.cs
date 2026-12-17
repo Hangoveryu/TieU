@@ -200,6 +200,7 @@ public partial class MainWindow
   private void UpdateCommands()
   {
     if (Commit == null) return;
+    UpdateTarget();
     bool ready = Selection?.Ready == true && !_sending;
     Commit.IsEnabled = CopyButton.IsEnabled = PreviewButton.IsEnabled = ready;
     BatchBar.Visibility = _chosen.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

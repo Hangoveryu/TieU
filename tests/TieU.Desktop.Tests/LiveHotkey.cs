@@ -6,8 +6,10 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using TieU.Capture;
 using TieU.Desktop.Services;
 using TieU.Desktop.Themes;
+using TieU.Storage;
 using Forms = System.Windows.Forms;
 
 namespace TieU.Desktop.Tests;
@@ -44,12 +46,14 @@ internal static partial class Program
     string path = Path.Combine(Environment.CurrentDirectory, "out", "lab", "Key-" + testId);
     Check(!Directory.Exists(path), "folder in use");
     var files = new AppFiles(path, true);
+    files.PrepareRuntime();
     using var data = new StoreQueue(files.Database);
     var options = await data.Ready;
     options.Shortcut = "F8";
     options.PauseUntil = long.MaxValue;
     Palette.Apply("light");
     using var session = new HistorySession(files, data, options);
+    session.Focus.WarmUp();
     var panel = new MainWindow(session) { Title = "TieU · 面板验证" };
     panel.WarmUp();
     var start = new ProcessStartInfo(typeof(Program).Assembly.Location, "--hotkey-target")
@@ -95,7 +99,49 @@ internal static partial class Program
       Console.WriteLine($"testCaret={anchor} panel={actual}");
       Check(!actual.IntersectsWith(anchor!.Value), "caret obscured");
       Check(panel.History.Items.Count == 0, "manual profile should be empty");
-      await Task.Delay(15000);
+      Check(destination!.TextOnly, "plain edit format");
+
+      // The actual key press above is timed independently. These additional
+      // calls exercise the existing WPF panel and real foreground HWND, without
+      // generating keyboard input, reading user contents or writing a clipboard.
+      var icon = ImageCodec.FromPng(File.ReadAllBytes(@"assets\tieu-2\icon-256.png"));
+      var image = new ImagePayload(icon.Png, icon.Thumbnail, icon.Width, icon.Height);
+      long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+      await data.Execute(db =>
+      {
+        db.RecordText("贴友 · 连续唤起验证", "notepad", now);
+        db.RecordImage(image, "SnippingTool", now - 1);
+      });
+      Check(panel.IsActive, "focus moved");
+      await panel.ReloadAsync();
+      Check(panel.Destination.Text.StartsWith("回贴到 ") && panel.DefaultAction.Text == "回贴", "text destination");
+      panel.History.SelectedIndex = 1;
+      Check(panel.Destination.Text == "仅复制" && panel.DefaultAction.Text == "复制" &&
+        panel.CopyButton.Visibility == Visibility.Collapsed, "bitmap fallback");
+      await Click(panel.PreviewButton);
+      await Until(() => panel.Preview.Picture.Source != null, "image readiness");
+      Check(panel.Preview.Default.Content as string == "复制" &&
+        panel.Preview.Place.Text == "原输入框只接受文字", "preview fallback");
+      await Click(panel.Back);
+      for (int i = 1; i <= 6; i++)
+      {
+        if (!panel.IsActive || child.HasExited) throw new InvalidOperationException("focus moved");
+        panel.Conceal();
+        await Task.Delay(145);
+        if (!Ours()) throw new InvalidOperationException("focus moved after hide");
+        focus = -1;
+        elapsed.Restart();
+        await panel.ToggleAsync();
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        double settled = elapsed.Elapsed.TotalMilliseconds;
+        Check(panel.IsActive && panel.Search.IsKeyboardFocused && focus >= 0 && panel.Commit.IsEnabled,
+          "repeat show/focus");
+        Check(panel.DestinationTarget is { CanPaste: true, TextOnly: true, IsCaret: true } again &&
+          again.Window == receiver && panel.History.Items.Count == 2 &&
+          panel.Destination.Text.StartsWith("回贴到 "), "repeat destination");
+        Console.WriteLine($"repeat={i} focusMs={focus:F2} idleMs={settled:F2}");
+        await Task.Delay(155);
+      }
     }
     finally
     {
