@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 # 仅编译与静态读取，绝不启动样本、安装器、卸载器或安装辅助程序。
 [CmdletBinding()]
 param([switch]$Offline)
@@ -44,14 +44,32 @@ foreach ($name in @('LICENSE.txt','ThirdPartyNotices.txt','快速上手.txt')) {
   [IO.File]::WriteAllText((Join-Path $source $name),'仅供验证编译和打包，禁止运行。')
 }
 
-function Assert-Refusal([string]$Pattern) {
+$script:rejections = 0
+function Assert-Refusal([string]$Pattern, [switch]$Lab, [switch]$FileLocked) {
   try {
-    & $package -CompileFixture $id -Offline | Out-Null
+    & $package -CompileFixture $id -Offline -Lab:$Lab | Out-Null
   } catch {
-    if ($_.Exception.Message -notmatch $Pattern) { throw }
+    if ($FileLocked) {
+      if (($_.Exception.GetBaseException().HResult -band 65535) -notin @(32,33) -or
+          $_.ScriptStackTrace -notmatch 'Publish-Artifacts') { throw }
+    } elseif ($_.Exception.Message -notmatch $Pattern) { throw }
+    $script:rejections++
     return
   }
   throw "未拦截异常输入 $Pattern"
+}
+
+function Get-DirectorySignature([string]$Directory) {
+  $lines = foreach ($file in (Get-ChildItem -LiteralPath $Directory -File -Force | Sort-Object Name)) {
+    $file.Name + ' ' + (Get-FileHash -LiteralPath $file.FullName).Hash
+  }
+  return $lines -join [Environment]::NewLine
+}
+
+function Assert-Collision([string]$Directory, [switch]$Lab, [switch]$FileLocked) {
+  $before = Get-DirectorySignature $Directory
+  Assert-Refusal '同名发布物' -Lab:$Lab -FileLocked:$FileLocked
+  if ($before -cne (Get-DirectorySignature $Directory)) { throw '冲突处理改变了文件名或文件内容' }
 }
 
 function Assert-Archive([string]$Directory) {
@@ -113,16 +131,57 @@ $capture = Join-Path $source 'TieU.Capture.dll'
 Assert-Refusal '程序集身份不符'
 Invoke-InstallerCompiler -Target library -Output $capture -Source @($probe)
 
+$probeDir = Join-Path $fixture 'release-probe'
+$labDir = Join-Path $fixture 'release-lab'
+$outputs = @('tieu-setup-2.0.0-x64.exe','tieu-portable-2.0.0-x64.zip','SHA256SUMS.txt')
+Initialize-PackageDirectory $probeDir
+# 每个同名文件都可能属于使用者，不能单凭名称判断归属。
+foreach ($name in $outputs) {
+  $path = Join-Path $probeDir $name
+  [IO.File]::WriteAllText($path, 'unrelated-' + $id)
+  Assert-Collision $probeDir
+  [IO.File]::Delete($path)
+}
+$witness = Join-Path $probeDir 'other.txt'
+[IO.File]::WriteAllText($witness, $id)
 & $package -CompileFixture $id -Offline:$Offline
-Assert-Archive (Join-Path $fixture 'release-probe')
-$first = Get-Content -LiteralPath (Join-Path $fixture 'release-probe\SHA256SUMS.txt') -Raw
+Assert-Archive $probeDir
+$first = Get-DirectorySignature $probeDir
 # 第二次覆盖同名样本，应当只更新三个正式命名的构建结果。
 & $package -CompileFixture $id -Offline | Out-Null
-Assert-Archive (Join-Path $fixture 'release-probe')
-if ($first -cne (Get-Content -LiteralPath (Join-Path $fixture 'release-probe\SHA256SUMS.txt') -Raw)) {
+Assert-Archive $probeDir
+if ($first -cne (Get-DirectorySignature $probeDir) -or [IO.File]::ReadAllText($witness) -cne $id) {
   throw '同一套输入重复打包产生了不同的摘要'
 }
+foreach ($name in $outputs) {
+  $path = Join-Path $probeDir $name
+  $saved = [IO.File]::ReadAllBytes($path)
+  [IO.File]::AppendAllText($path, 'changed-' + $id)
+  Assert-Collision $probeDir
+  [IO.File]::WriteAllBytes($path, $saved)
+}
+# 发布时第一件已移走，第二件被读锁挡住。回滚后包括旁证在内的每个文件都必须原样存在。
+$held = [IO.File]::OpenRead((Join-Path $probeDir $outputs[1]))
+try { Assert-Collision $probeDir -FileLocked } finally { $held.Dispose() }
+if ($first -cne (Get-DirectorySignature $probeDir)) { throw '部分发布未能回滚' }
 [IO.File]::Delete((Join-Path $source '快速上手.txt'))
 & $package -CompileFixture $id -Lab -Offline
-Assert-Archive (Join-Path $fixture 'release-lab')
-'11 个反例和 3 次打包通过。样本安装器内设编译期退出保护。未运行安装或卸载。'
+Assert-Archive $labDir
+$second = Get-DirectorySignature $labDir
+& $package -CompileFixture $id -Lab -Offline | Out-Null
+if ($second -cne (Get-DirectorySignature $labDir)) { throw '隔离样本重复打包结果不同' }
+# 三个文件和校验值均自洽，但隔离身份与正式身份不能互换。
+function Switch-PackageFixtures {
+  foreach ($name in $outputs) {
+    $path = Join-Path $probeDir $name
+    [IO.File]::Move($path, (Join-Path $fixture "saved-$name"))
+    [IO.File]::Move((Join-Path $labDir $name), $path)
+    [IO.File]::Move((Join-Path $fixture "saved-$name"), (Join-Path $labDir $name))
+  }
+}
+Switch-PackageFixtures
+try {
+  Assert-Collision $probeDir
+  Assert-Collision $labDir -Lab
+} finally { Switch-PackageFixtures }
+"$script:rejections 个反例和 4 次打包通过。样本安装器内设编译期退出保护。未运行安装或卸载。"

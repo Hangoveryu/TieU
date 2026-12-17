@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.4
 # 只打包明确列出的文件。测试构建永远不能覆盖正式交付物。
 [CmdletBinding()]
 param(
@@ -101,27 +101,41 @@ function New-PortableZip([string]$Path, [string]$Folder, [string[]]$Names) {
 function Publish-Artifacts([string]$Folder, [string]$Target, [string[]]$Names) {
   Initialize-PackageDirectory $Target
   $changes = [Collections.Generic.Stack[object]]::new()
+  $fresh = Get-ReleaseSet $Folder -Lab:$Lab
+  if (-not $fresh) { throw '新生成的发布物不完整' }
+  $mutex = New-PackageLease $Target
   try {
+    $old = Get-ReleaseSet $Target -Lab:$Lab
+    # 先移走并复核旧版，再以不覆盖模式放入新文件。出现同名冲突时绝不改写现场。
+    if ($old) {
+      foreach ($name in $Names) {
+        $current = Join-Path $Target $name
+        $saved = Join-Path $Folder "old-$name"
+        [IO.File]::Move($current, $saved)
+        $changes.Push(@($saved, $current, $null))
+        Assert-PlainPath $saved
+        if ((Get-FileHash -LiteralPath $saved).Hash -cne $old[$name]) { throw '旧发布物在替换过程中发生变化' }
+      }
+    }
     foreach ($name in $Names) {
       $from = Join-Path $Folder $name
       $to = Join-Path $Target $name
-      $previous = $null
-      if (Test-Path -LiteralPath $to) {
-        Assert-PlainPath $to
-        $previous = Join-Path $Folder "old-$name"
-        [IO.File]::Replace($from,$to,$previous)
-      } else {
-        [IO.File]::Move($from,$to)
-      }
-      $changes.Push(@($from,$to,$previous))
+      [IO.File]::Move($from, $to)
+      $changes.Push(@($to, $from, $fresh[$name]))
     }
   } catch {
+    $failed = $false
     while ($changes.Count) {
-      $from,$to,$previous = $changes.Pop()
-      if ($previous) { [IO.File]::Replace($previous,$to,$from) } else { [IO.File]::Move($to,$from) }
+      $from,$to,$digest = $changes.Pop()
+      try {
+        Assert-PlainPath $from
+        if ($digest -and (Get-FileHash -LiteralPath $from).Hash -cne $digest) { throw '新产物已改变' }
+        [IO.File]::Move($from, $to)
+      } catch { $failed = $true }
     }
+    if ($failed) { throw "发布回滚未完成，请保留并检查工作目录 $Folder" }
     throw
-  }
+  } finally { $mutex.Dispose() }
 }
 
 Assert-PlainPath $source
@@ -138,6 +152,11 @@ $names = @($allowed | Where-Object { $_ -cin $files.Name })
 $setup = "tieu-setup-$version-x64.exe"
 $portable = "tieu-portable-$version-x64.zip"
 $sumFile = 'SHA256SUMS.txt'
+$null = Get-ReleaseSet $destination -Lab:$Lab
+if (-not $CompileFixture) {
+  $expected = & (Join-Path $PSScriptRoot 'verify-payload.ps1') -PassThru
+  if ($names.Count -ne $expected.Count) { throw '暂存清单与当前构建不符，请重新暂存' }
+}
 $work = Join-Path $scratch ('work-' + [guid]::NewGuid().ToString('N'))
 $payload = Join-Path $work 'payload'
 Initialize-PackageDirectory $work
@@ -151,7 +170,9 @@ try {
     $path = Join-Path $payload $name
     [IO.File]::Copy((Join-Path $source $name), $path)
     Assert-PayloadFile $path $name
-    $name + [char]9 + (Get-FileHash -LiteralPath $path).Hash
+    $hash = (Get-FileHash -LiteralPath $path).Hash
+    if (-not $CompileFixture -and $hash -cne $expected[$name]) { throw "暂存文件与当前原件不符 $name，请重新暂存" }
+    $name + [char]9 + $hash
   }
   $manifestPath = Join-Path $work 'payload.sha256'
   [IO.File]::WriteAllLines($manifestPath,[string[]]$manifest,[Text.UTF8Encoding]::new($false))

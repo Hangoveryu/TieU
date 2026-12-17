@@ -8,6 +8,11 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
     <Deterministic>true</Deterministic>
+    <!-- Release archives can be extracted inside an unrelated Git checkout.
+         Keep their binaries independent of that repository and build location. -->
+    <IncludeSourceRevisionInInformationalVersion Condition="'$(Configuration)' == 'Release'">false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceControlManagerQueries Condition="'$(Configuration)' == 'Release'">false</EnableSourceControlManagerQueries>
+    <EnableSourceLink Condition="'$(Configuration)' == 'Release'">false</EnableSourceLink>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAuditMode>all</NuGetAuditMode>
