@@ -37,11 +37,19 @@
     <DataTemplate x:Key="Clip">
       <StackPanel Margin="2,0,2,5" TextElement.FontSize="14">
         <Grid Height="26" Visibility="{Binding HasGroup, Converter={StaticResource Visible}}" Margin="10,0,8,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
           <TextBlock x:Name="Heading" Text="{Binding Group}" VerticalAlignment="Center"
-            FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" />
+            FontFamily="{DynamicResource HeadingFont}" FontSize="{DynamicResource HeadingSize}"
+            FontWeight="SemiBold" Foreground="{DynamicResource HeadingInk}" />
+          <Line Grid.Column="1" X2="1" Stretch="Fill" VerticalAlignment="Center" Margin="10,0,0,0"
+                Visibility="{DynamicResource PaperRule}" Stroke="{DynamicResource FieldStroke}" StrokeDashArray="3 3" />
         </Grid>
-        <Border x:Name="Row" CornerRadius="7" MinHeight="52" Cursor="Hand" Background="{DynamicResource Paper}"
-                BorderThickness="1" BorderBrush="{DynamicResource FieldStroke}"
+        <Border x:Name="Row" CornerRadius="{DynamicResource RowRadius}" MinHeight="52" Cursor="Hand"
+                Background="{DynamicResource RowFill}" BorderThickness="{DynamicResource RowThickness}"
+                BorderBrush="{DynamicResource RowStroke}"
                 MouseEnter="EnterRow"
                 PreviewMouseLeftButtonDown="BeginClick" PreviewMouseLeftButtonUp="EndClick"
                 PreviewMouseRightButtonUp="RowContext">
@@ -52,10 +60,13 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border x:Name="AccentBar" Width="3" HorizontalAlignment="Right" Margin="0,7" CornerRadius="1.5" />
+            <Border x:Name="AccentBar" Width="{DynamicResource BarWidth}" Height="{DynamicResource BarHeight}"
+                    HorizontalAlignment="Right" Margin="{DynamicResource BarMargin}" CornerRadius="{DynamicResource BarRadius}" />
             <Grid Grid.Column="1" Margin="6,0,11,0" Width="20" VerticalAlignment="Center" x:Name="Symbol">
-              <ui:Glyph x:Name="TypeIcon" Kind="{Binding Glyph}" Foreground="{DynamicResource Muted}" />
-              <Border x:Name="Thumbnail" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource Stroke}"
+              <Border x:Name="SymbolPlate" Background="{DynamicResource SymbolFill}" CornerRadius="{DynamicResource SymbolRadius}"
+                      Width="28" Height="28" Margin="-4" VerticalAlignment="Center" HorizontalAlignment="Center" />
+              <ui:Glyph x:Name="TypeIcon" Kind="{Binding Glyph}" Foreground="{DynamicResource SymbolInk}" />
+              <Border x:Name="Thumbnail" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource PictureStroke}"
                       Visibility="Collapsed" Height="40" Width="60" Background="{DynamicResource Subtle}" ClipToBounds="True">
                 <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
               </Border>
@@ -75,7 +86,8 @@
                 LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxHeight="40" TextTrimming="CharacterEllipsis"
                 Foreground="{DynamicResource Ink}"
                 Term="{Binding DataContext.Word, RelativeSource={RelativeSource AncestorType=ListBox}}" />
-              <TextBlock x:Name="Meta" Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource Muted}"
+              <TextBlock x:Name="Meta" Text="{Binding Detail}" FontSize="12" FontFamily="{DynamicResource MetaFont}"
+                         Foreground="{DynamicResource Muted}"
                          TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
             </StackPanel>
             <Grid Grid.Column="3" Width="56" Margin="3,0,0,0" VerticalAlignment="Center">
@@ -84,19 +96,23 @@
               <ui:Glyph x:Name="Bookmark" Kind="BookmarkFilled" Foreground="{DynamicResource Mark}" Width="17" Height="17"
                         HorizontalAlignment="Right" Margin="0,0,6,0" Visibility="Collapsed" />
               <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
-                <Button Style="{StaticResource RowButton}" ToolTip="预览  F2" Click="PreviewClicked">
+                <Button x:Name="RowPreview" Style="{StaticResource RowButton}" ToolTip="预览  F2" Click="PreviewClicked">
                   <ui:Glyph Kind="Eye" Width="18" Height="18" />
                 </Button>
-                <Button Style="{StaticResource RowButton}" ToolTip="更多操作" Click="MoreClicked">
+                <Button x:Name="RowMore" Style="{StaticResource RowButton}" ToolTip="更多操作" Click="MoreClicked">
                   <ui:Glyph Kind="MoreHorizontal" />
                 </Button>
               </StackPanel>
             </Grid>
+            <Path Grid.Column="3" x:Name="Fold" Visibility="Collapsed" Data="M0,0 L10,10 H0 Z"
+                  Fill="{DynamicResource RowHighlight}" IsHitTestVisible="False" Margin="0,0,-6,0"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" />
           </Grid>
         </Border>
       </StackPanel>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding IsImage}" Value="True">
+          <Setter TargetName="SymbolPlate" Property="Visibility" Value="Collapsed" />
           <Setter TargetName="Symbol" Property="Width" Value="60" />
           <Setter TargetName="Thumbnail" Property="Visibility" Value="Visible" />
           <Setter TargetName="Digit" Property="HorizontalAlignment" Value="Left" />
@@ -111,8 +127,9 @@
           <Setter TargetName="TypeIcon" Property="Visibility" Value="Visible" />
         </DataTrigger>
         <DataTrigger Binding="{Binding IsLink}" Value="True">
-          <Setter TargetName="TypeIcon" Property="Foreground" Value="{DynamicResource Accent}" />
-          <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource AccentInk}" />
+          <Setter TargetName="TypeIcon" Property="Foreground" Value="{DynamicResource LinkInk}" />
+          <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource LinkInk}" />
+          <Setter TargetName="Label" Property="TextDecorations" Value="{DynamicResource LinkDecoration}" />
           <Setter TargetName="Label" Property="MaxHeight" Value="40" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Pinned}" Value="True">
@@ -131,6 +148,7 @@
           <Setter TargetName="Digit" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
         <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+          <Setter TargetName="Meta" Property="Foreground" Value="{DynamicResource Secondary}" />
           <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}" />
           <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource RowHighlight}" />
           <Setter TargetName="Actions" Property="Visibility" Value="Visible" />
@@ -141,9 +159,15 @@
           <Setter TargetName="Row" Property="Background" Value="{DynamicResource Selection}" />
           <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource RowHighlight}" />
           <Setter TargetName="Meta" Property="Foreground" Value="{DynamicResource SelectedMeta}" />
+          <Setter TargetName="Length" Property="Foreground" Value="{DynamicResource SelectedMeta}" />
+          <Setter TargetName="RowPreview" Property="Foreground" Value="{DynamicResource SelectedMeta}" />
+          <Setter TargetName="RowMore" Property="Foreground" Value="{DynamicResource SelectedMeta}" />
           <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource SelectionInk}" />
-          <Setter TargetName="TypeIcon" Property="Foreground" Value="{DynamicResource AccentInk}" />
-          <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Accent}" />
+          <Setter TargetName="TypeIcon" Property="Foreground" Value="{DynamicResource SelectedSymbolInk}" />
+          <Setter TargetName="Bookmark" Property="Foreground" Value="{DynamicResource SelectedBookmark}" />
+          <Setter TargetName="SymbolPlate" Property="Background" Value="{DynamicResource SelectedSymbolFill}" />
+          <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource SelectionBar}" />
+          <Setter TargetName="Fold" Property="Visibility" Value="{DynamicResource PaperFold}" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Ready}" Value="False">
           <Setter TargetName="Row" Property="Opacity" Value=".5" />
@@ -172,7 +196,8 @@
         <Image Source="/TieU;component/Assets/Brand.png" x:Name="Brand" Width="30" Height="30" Margin="11,0,0,0"
                RenderOptions.BitmapScalingMode="HighQuality" />
         <DockPanel Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center">
-          <TextBlock x:Name="Caption" Text="贴友" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="17" />
+          <TextBlock x:Name="Caption" Text="贴友" FontFamily="{DynamicResource HeadingFont}"
+                     FontWeight="SemiBold" VerticalAlignment="Center" FontSize="17" />
           <TextBlock x:Name="Stats" FontSize="12" Margin="5,1,12,0" Foreground="{DynamicResource Secondary}"
                      TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         </DockPanel>
@@ -240,7 +265,7 @@
               </DockPanel>
             </Border>
             <Button x:Name="ActiveFilter" Visibility="Collapsed" HorizontalContentAlignment="Left" Margin="12,5,12,0"
-                    Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentInk}"
+                    Background="{DynamicResource Selection}" Foreground="{DynamicResource SelectionInk}"
                     ToolTip="清除时间和来源筛选" Click="ClearFilters">
               <DockPanel>
                 <ui:Glyph Kind="Dismiss" DockPanel.Dock="Right" Width="16" Height="16" />
@@ -281,10 +306,11 @@
                     <ui:Glyph Kind="Copy" Width="18" Height="18" />
                   </Button>
                   <Border Margin="6,5,8,5" Width="1" Background="{DynamicResource Stroke}" />
-                  <Button Padding="3,3" x:Name="Commit" Click="CommitClicked" AutomationProperties.AcceleratorKey="Enter">
+                  <Button Padding="6,3" x:Name="Commit" Click="CommitClicked" AutomationProperties.AcceleratorKey="Enter"
+                          Background="{DynamicResource CommitFill}" Foreground="{DynamicResource CommitInk}">
                     <StackPanel Orientation="Horizontal">
                       <Border Style="{StaticResource Keycap}">
-                        <TextBlock Text="Enter" FontSize="11.5" />
+                        <TextBlock Text="Enter" FontSize="11.5" Foreground="{DynamicResource Secondary}" />
                       </Border>
                       <TextBlock x:Name="DefaultAction" Margin="6,0,0,0" FontSize="13" VerticalAlignment="Center" />
                     </StackPanel>

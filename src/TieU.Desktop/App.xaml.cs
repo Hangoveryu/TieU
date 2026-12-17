@@ -55,7 +55,7 @@ public partial class App : Application
       var start = _session.StartAsync();
       // The listener needs persisted privacy settings but does not need WPF templates.
       InitializeComponent();
-      Palette.Apply(preferences.Theme);
+      Palette.Apply(preferences.Theme, preferences.ThemePreset);
       _tray = new Tray(_session, ShowFromTray, () => OpenSettings(), () => _ = ExitAsync());
       _panel = new MainWindow(_session, _tray.Notify);
       MainWindow = _panel;
@@ -91,7 +91,7 @@ public partial class App : Application
   private void UpdateTheme()
   {
     if (_session == null || _exiting) return;
-    Palette.Apply(_session.Preferences.Theme);
+    Palette.Apply(_session.Preferences.Theme, _session.Preferences.ThemePreset);
     _panel?.RefreshTheme();
   }
 

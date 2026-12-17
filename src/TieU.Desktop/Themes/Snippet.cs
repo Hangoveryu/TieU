@@ -24,6 +24,7 @@ public sealed class Snippet : TextBlock
     block.Inlines.Add(value.Substring(0, at));
     var match = new Run(value.Substring(at, term.Length));
     match.SetResourceReference(BackgroundProperty, "Highlight");
+    match.SetResourceReference(ForegroundProperty, "MatchInk");
     block.Inlines.Add(match);
     block.Inlines.Add(value.Substring(at + term.Length));
   }

@@ -5,8 +5,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TieU.Capture;
 using TieU.Desktop.Services;
+using TieU.Desktop.Themes;
 using TieU.Input;
 using TieU.Storage;
 
@@ -22,6 +25,7 @@ public partial class SettingsView : UserControl
   private bool _binding;
   private bool _adjustingDays;
   private bool _fileOperation;
+  private bool _presetsLoaded;
   internal bool FileOperation => _fileOperation;
 
   public SettingsView() => InitializeComponent();
@@ -39,6 +43,7 @@ public partial class SettingsView : UserControl
 
   internal void Open()
   {
+    if (!_presetsLoaded) LoadPresets();
     _listening = false;
     if (_fileOperation) DataTab.IsChecked = true;
     else GeneralTab.IsChecked = true;
@@ -62,6 +67,8 @@ public partial class SettingsView : UserControl
     if (Prefs.Theme == "dark") NightTheme.IsChecked = true;
     else if (Prefs.Theme == "light") DayTheme.IsChecked = true;
     else SystemTheme.IsChecked = true;
+    foreach (RadioButton option in Presets.Children)
+      option.IsChecked = (string)option.Tag == Prefs.ThemePreset;
     if (Prefs.Days == 1) One.IsChecked = true;
     else if (Prefs.Days == 3) Three.IsChecked = true;
     else Five.IsChecked = true;
@@ -190,6 +197,54 @@ public partial class SettingsView : UserControl
   {
     string theme = (string)((RadioButton)sender).Tag;
     await SetAsync("theme", theme, () => Prefs.Theme = theme);
+  }
+
+  private void LoadPresets()
+  {
+    // Only decode the six small embedded pictures when settings first opens.
+    // The light and dark miniatures share their artwork and use the real palette.
+    foreach (RadioButton option in Presets.Children)
+    {
+      string preset = (string)option.Tag;
+      var source = new Uri($"pack://application:,,,/TieU;component/Assets/Themes/{preset}.jpg");
+      var brush = new ImageBrush(new BitmapImage(source)) { Stretch = Stretch.UniformToFill };
+      brush.Freeze();
+      option.Background = brush;
+      foreach (string key in new[] { "Paper", "Chrome", "Ink", "Accent" })
+      {
+        option.Resources["Sample" + key] = Palette.BrushFor(key, preset, false);
+        option.Resources["NightSample" + key] = Palette.BrushFor(key, preset, true);
+      }
+    }
+    _presetsLoaded = true;
+  }
+
+  private async void PresetClick(object sender, RoutedEventArgs e) =>
+    await ApplyPresetAsync(sender == ResetPreset ? SkyPreset : (RadioButton)sender);
+
+  private async void PresetKey(object sender, KeyEventArgs e)
+  {
+    if (Keyboard.Modifiers != ModifierKeys.None || Keyboard.FocusedElement is not RadioButton option) return;
+    int step = e.Key switch
+    {
+      Key.Left => -1, Key.Right => 1, Key.Up => -Presets.Columns, Key.Down => Presets.Columns, _ => 0
+    };
+    if (step == 0) return;
+    e.Handled = true;
+    int count = Presets.Children.Count;
+    int index = (Presets.Children.IndexOf(option) + step + count) % count;
+    var target = (RadioButton)Presets.Children[index];
+    if (target.Focus()) await ApplyPresetAsync(target);
+  }
+
+  private async Task ApplyPresetAsync(RadioButton option)
+  {
+    string preset = (string)option.Tag;
+    await SetAsync("theme_preset", preset, () =>
+    {
+      option.IsChecked = true;
+      Prefs.ThemePreset = preset;
+    });
   }
 
   private void RecordShortcut(object sender, RoutedEventArgs e)

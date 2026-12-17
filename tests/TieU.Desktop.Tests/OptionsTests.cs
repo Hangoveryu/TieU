@@ -87,6 +87,14 @@ internal static partial class Program
     using (var update = new SqliteConnection(connection.ConnectionString))
     {
       update.Open();
+      using (var cmd = update.CreateCommand())
+      {
+        cmd.CommandText = "UPDATE settings SET value=@value WHERE key='theme_preset'";
+        cmd.Parameters.AddWithValue("@value", "unknown-preset");
+        Check(cmd.ExecuteNonQuery() == 1, "simulate unsupported preset");
+        Check((await data.Run(Preferences.Read)) is { Theme: "dark", ThemePreset: "sky" },
+          "unsupported preset uses classic appearance without losing dark mode");
+      }
       foreach (string invalid in new[] { "01", "03", "1 ", "+1", "-1", "0", "2" })
       {
         using var cmd = update.CreateCommand();
@@ -96,6 +104,7 @@ internal static partial class Program
         Check((await data.Run(Preferences.Read)).Days == 5, "invalid day count cannot shorten retention");
       }
     }
+    await data.Execute(db => db.SetSetting("theme_preset", "sky"));
     await data.Execute(db => db.SetSetting("retention_days", "5"));
     string[] flags = { "source", "images", "paste", "window_paste", "protect" };
     foreach (string flag in flags)

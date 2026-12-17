@@ -34,25 +34,25 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Edge" CornerRadius="5" BorderBrush="{TemplateBinding BorderBrush}"
+          <Border x:Name="Edge" CornerRadius="{DynamicResource ActionRadius}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}">
             <Grid>
-              <Border x:Name="Tint" CornerRadius="4" Background="Transparent" />
+              <Border x:Name="Tint" CornerRadius="{DynamicResource ActionRadius}" Background="Transparent" />
               <ContentPresenter x:Name="Presenter" RecognizesAccessKey="False" Margin="{TemplateBinding Padding}"
                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-              <Border x:Name="Focus" BorderBrush="{DynamicResource Accent}" CornerRadius="4" />
+              <Border x:Name="Focus" BorderBrush="{TemplateBinding Foreground}" CornerRadius="{DynamicResource ActionRadius}" />
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Tint" Property="Background" Value="#16156BDA" />
+              <Setter TargetName="Tint" Property="Background" Value="{DynamicResource HoverTint}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="Focus" Property="BorderThickness" Value="1.5" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-              <Setter TargetName="Tint" Property="Background" Value="#2615477C" />
+              <Setter TargetName="Tint" Property="Background" Value="{DynamicResource PressedTint}" />
               <Setter TargetName="Presenter" Property="Opacity" Value="0.72" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
@@ -100,7 +100,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
           <Grid Background="Transparent">
-            <Border x:Name="Over" Margin="0,4" CornerRadius="4" />
+            <Border x:Name="Over" Margin="{DynamicResource TabInset}" CornerRadius="{DynamicResource TabRadius}"
+                    BorderBrush="{TemplateBinding Foreground}" />
             <ContentPresenter x:Name="Text" VerticalAlignment="Center" HorizontalAlignment="Center"
                               Margin="{TemplateBinding Padding}" />
             <Border x:Name="Underline" Height="2" Margin="5,0" CornerRadius="1" VerticalAlignment="Bottom" />
@@ -111,10 +112,12 @@
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="Over" Property="Background" Value="{DynamicResource Pressed}" />
+              <Setter TargetName="Over" Property="BorderThickness" Value="1" />
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Underline" Property="Background" Value="{DynamicResource Accent}" />
-              <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
+              <Setter TargetName="Over" Property="Background" Value="{DynamicResource TabFill}" />
+              <Setter TargetName="Underline" Property="Background" Value="{DynamicResource TabLine}" />
+              <Setter Property="Foreground" Value="{DynamicResource TabInk}" />
               <Setter Property="FontWeight" Value="SemiBold" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -142,6 +145,9 @@
             <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="Name" Value="Search">
+              <Setter TargetName="Shell" Property="CornerRadius" Value="{DynamicResource SearchRadius}" />
+            </Trigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
               <Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource Accent}" />
             </Trigger>
@@ -186,6 +192,7 @@
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="Body" Property="Background" Value="{DynamicResource Selection}" />
+              <Setter Property="Foreground" Value="{DynamicResource SelectionInk}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".52" /></Trigger>
           </ControlTemplate.Triggers>

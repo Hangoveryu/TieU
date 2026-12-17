@@ -1,6 +1,7 @@
 <UserControl x:Class="TieU.Desktop.Views.SettingsView"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:ui="clr-namespace:TieU.Desktop.Themes"
   Foreground="{DynamicResource Ink}" FontSize="13">
   <UserControl.Resources>
     <Style x:Key="PageTab" BasedOn="{StaticResource Tab}" TargetType="RadioButton">
@@ -33,6 +34,94 @@
                 <Setter TargetName="Ring" Property="BorderThickness" Value="2" />
                 <Setter TargetName="Ring" Property="Padding" Value="2,4" />
                 <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Preset" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="GroupName" Value="ThemePreset" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True" />
+      <Setter Property="Margin" Value="2,1,2,3" />
+      <EventSetter Event="Click" Handler="PresetClick" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <StackPanel Background="Transparent">
+              <Border x:Name="Ring" BorderThickness="2" CornerRadius="10" Padding="2" Margin="1">
+                <Grid x:Name="Cover" Height="62">
+                  <Border x:Name="Artwork" CornerRadius="6" Background="{TemplateBinding Background}"
+                          Visibility="{DynamicResource ThemeArtwork}"
+                          RenderOptions.BitmapScalingMode="HighQuality" Tag="{DynamicResource ThemeDark}" />
+                  <Grid VerticalAlignment="Bottom" Height="34" Visibility="{DynamicResource ThemeArtwork}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="3*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Viewbox Grid.Column="1" VerticalAlignment="Bottom">
+                      <Border x:Name="Mini" Width="66" Height="34" Background="{DynamicResource SamplePaper}"
+                              BorderBrush="#34253445" BorderThickness="1,1,1,0" CornerRadius="4,4,0,0">
+                        <StackPanel>
+                          <Border x:Name="MiniTitle" Background="{DynamicResource SampleChrome}"
+                                  CornerRadius="3,3,0,0" Height="12" Padding="5,0">
+                            <DockPanel x:Name="MiniInk" TextElement.Foreground="{DynamicResource SampleInk}">
+                              <ui:Glyph DockPanel.Dock="Right" Kind="Dismiss" Width="7" Height="7" />
+                              <ui:Glyph DockPanel.Dock="Right" Kind="Pin" Width="7" Height="7" Margin="0,0,3,0" />
+                              <TextBlock Text="贴友" VerticalAlignment="Center" FontSize="6" FontWeight="SemiBold" />
+                            </DockPanel>
+                          </Border>
+                          <Grid Margin="6,3,0,0">
+                            <Path x:Name="MiniIcon" Fill="{DynamicResource SampleAccent}"
+                                  Data="M0,0 H5 V5 H0 Z M0,9 H5 V14 H0 Z" />
+                            <Path Fill="{Binding Fill, ElementName=MiniIcon}" Opacity=".35"
+                                  Data="M9,1 H42 V5 H9 Z M9,10 H33 V14 H9 Z" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </Viewbox>
+                  </Grid>
+                  <Border x:Name="Tick" Background="{DynamicResource Primary}" BorderBrush="{DynamicResource Paper}"
+                          Width="18" Height="18" CornerRadius="9" BorderThickness="1" Margin="4"
+                          HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                    <ui:Glyph Kind="Checkmark" Foreground="{DynamicResource WhiteInk}" Width="14" Height="14" />
+                  </Border>
+                </Grid>
+              </Border>
+              <Border x:Name="Label" BorderThickness="1" CornerRadius="4" HorizontalAlignment="Center" Padding="7,1">
+                <ContentPresenter HorizontalAlignment="Center" />
+              </Border>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding Tag, ElementName=Artwork}" Value="True">
+                <Setter TargetName="Mini" Property="Background" Value="{DynamicResource NightSamplePaper}" />
+                <Setter TargetName="MiniTitle" Property="Background" Value="{DynamicResource NightSampleChrome}" />
+                <Setter TargetName="MiniInk" Property="TextElement.Foreground" Value="{DynamicResource NightSampleInk}" />
+                <Setter TargetName="MiniIcon" Property="Fill" Value="{DynamicResource NightSampleAccent}" />
+              </DataTrigger>
+              <Trigger SourceName="Artwork" Property="Visibility" Value="Hidden">
+                <Setter TargetName="Cover" Property="Height" Value="26" />
+                <Setter TargetName="Tick" Property="HorizontalAlignment" Value="Center" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource RowHighlight}" />
+                <Setter TargetName="Label" Property="Background" Value="{DynamicResource Hover}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Label" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                <Setter TargetName="Label" Property="Background" Value="{DynamicResource Selection}" />
+                <Setter Property="Foreground" Value="{DynamicResource SelectionInk}" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -82,7 +171,7 @@
                      Text="无法定位输入框时，向原窗口粘贴，可能贴到其他输入框。" />
           <CheckBox x:Name="Startup" Content="登录 Windows 后在后台启动" Click="AdjustStartup" />
           <TextBlock x:Name="StartupHint" Style="{StaticResource Hint}" />
-          <TextBlock Text="外观" Style="{StaticResource Caption}" />
+          <TextBlock Text="外观模式" Style="{StaticResource Caption}" />
           <UniformGrid Rows="1" Height="32" Margin="0,2,0,5">
             <RadioButton x:Name="SystemTheme" Content="跟随系统" Style="{StaticResource Choice}" GroupName="Theme"
                          Tag="system" Click="ThemeClick" />
@@ -90,6 +179,22 @@
                          Tag="light" Click="ThemeClick" />
             <RadioButton x:Name="NightTheme" Content="深色" Style="{StaticResource Choice}" GroupName="Theme"
                          Tag="dark" Click="ThemeClick" />
+          </UniformGrid>
+          <DockPanel Margin="2,4,0,1">
+            <Button x:Name="ResetPreset" Content="恢复经典" DockPanel.Dock="Right" Style="{StaticResource TextButton}"
+                    ToolTip="恢复晴空蓝，保留当前明暗模式" Click="PresetClick" />
+            <TextBlock Text="预设主题" Style="{StaticResource Caption}" Margin="0" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBlock Visibility="{DynamicResource ContrastNotice}" Style="{StaticResource Hint}"
+                     Text="当前使用系统高对比度颜色，关闭高对比度后将显示所选主题。" />
+          <UniformGrid x:Name="Presets" Columns="3" Rows="2" Margin="-3,0,-3,2"
+                       AutomationProperties.Name="预设主题" PreviewKeyDown="PresetKey">
+            <RadioButton x:Name="SkyPreset" Content="晴空蓝" Tag="sky" Style="{StaticResource Preset}" />
+            <RadioButton x:Name="InkPreset" Content="素墨" Tag="ink" Style="{StaticResource Preset}" />
+            <RadioButton x:Name="WheatPreset" Content="麦穗纸" Tag="wheat" Style="{StaticResource Preset}" />
+            <RadioButton x:Name="PinePreset" Content="松间" Tag="pine" Style="{StaticResource Preset}" />
+            <RadioButton x:Name="PolarPreset" Content="极夜" Tag="polar" Style="{StaticResource Preset}" />
+            <RadioButton x:Name="PeachPreset" Content="桃汽" Tag="peach" Style="{StaticResource Preset}" />
           </UniformGrid>
           <CheckBox x:Name="Motion" Content="界面动画" Click="AdjustSwitch" />
           <TextBlock Text="系统关闭动画或启用高对比度时，贴友也会停用动画。" Style="{StaticResource Hint}" />

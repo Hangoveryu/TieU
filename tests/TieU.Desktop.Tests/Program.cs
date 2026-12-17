@@ -145,11 +145,16 @@ internal static partial class Program
     var files = new AppFiles(Folder, true);
     using var data = new StoreQueue(files.Database);
     var options = await data.Ready;
+    Check(options.Theme == "system" && options.ThemePreset == "sky", "default appearance for an empty profile");
     options.Theme = "light";
-    Palette.Apply(options.Theme);
+    Palette.Apply(options.Theme, options.ThemePreset);
     using var session = new HistorySession(files, data, options);
-    session.OptionsChanged += () => Palette.Apply(session.Preferences.Theme);
     var panel = new MainWindow(session);
+    session.OptionsChanged += () =>
+    {
+      Palette.Apply(options.Theme, options.ThemePreset);
+      panel.RefreshTheme();
+    };
     await panel.OpenAsync(false);
     await Snap(panel, "empty");
     Check(panel.Empty.IsVisible && panel.History.Items.Count == 0, "empty screen");
@@ -226,6 +231,7 @@ internal static partial class Program
     await Until(() => !options.IsPaused, "resume");
     await Snap(panel, "night");
     VerifyRows(panel);
+    await ThemeTests(panel, session);
     panel.Width = panel.MinWidth;
     panel.Height = panel.MinHeight;
     await Snap(panel, "compact");

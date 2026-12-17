@@ -17,6 +17,8 @@
     <Resource Include="../../assets/tieu-2/icon-64.png" Link="Assets/Brand.png" />
     <Resource Include="../../assets/tieu-2/icon-16.png" Link="Assets/Tray16.png" />
     <Resource Include="../../assets/tieu-2/icon-32.png" Link="Assets/Tray32.png" />
+    <Resource Include="../../assets/themes/sky.jpg;../../assets/themes/ink.jpg;../../assets/themes/wheat.jpg;../../assets/themes/pine.jpg;../../assets/themes/polar.jpg;../../assets/themes/peach.jpg"
+              Link="Assets/Themes/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="TieU.Desktop.Tests" />
   </ItemGroup>
 </Project>
