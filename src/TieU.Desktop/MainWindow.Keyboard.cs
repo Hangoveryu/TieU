@@ -36,6 +36,8 @@ public partial class MainWindow
     if (!InHistory)
     {
       if (Preview.IsVisible && ctrl && key == Key.Enter) { e.Handled = true; Preview.Submit(false); }
+      else if (Preview.IsVisible && (ctrl || (key == Key.OemPlus &&
+        modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))) e.Handled = Preview.HandleZoom(key);
       return;
     }
     if (key is Key.LeftAlt or Key.RightAlt)

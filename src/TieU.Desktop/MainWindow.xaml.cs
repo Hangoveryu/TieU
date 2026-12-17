@@ -79,6 +79,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _undoTimer.Tick += (_, _) => { _undoTimer.Stop(); _deleted = null; };
     _debounce.Tick += async (_, _) => { _debounce.Stop(); await ReloadAsync(); };
     _arrival.Tick += CheckArrival;
+    _clock.Tick += (_, _) => RefreshClock();
     Preview.Setup(this);
     Options.Setup(this, session);
     _resetting = true;
@@ -177,6 +178,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
       Topmost = _fixed;
       bool appearing = !IsVisible;
       if (appearing) Show();
+      _clock.Start();
       Activate();
       if (appearing) AnimateIn(Root);
       if (settings) ShowOptions();
@@ -242,6 +244,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _opening = false;
     _target = null;
     _session.Focus.Cancel();
+    _clock.Stop();
     if (IsVisible) Hide();
     ResetView();
   }
@@ -390,6 +393,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     if (_session.Busy || _modal) return;
     SetPage(Library);
     FocusSearch();
+    RefreshClock();
     if (Refresh.Visibility == Visibility.Visible && !KeepOrder) _ = ReloadAsync(automatic: true);
   }
 

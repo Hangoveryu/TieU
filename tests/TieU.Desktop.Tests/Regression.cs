@@ -26,6 +26,16 @@ internal static partial class Program
     long[] VisibleIds() => panel.History.Items.Cast<ClipRow>().Select(row => row.Item!.Id).ToArray();
     var original = VisibleIds();
     Check(original.Length == 7 && panel.History.SelectedIndex == 0, "regression starting state");
+    await CheckImageZoom(panel);
+    var calendar = (PagedHistory)panel.History.ItemsSource;
+    var firstToday = calendar.Cast<ClipRow>().FirstOrDefault(row => row.Group == "今天");
+    DateTime tomorrow = DateTime.Today.AddDays(1).AddHours(12);
+    calendar.RefreshTimes(tomorrow);
+    Check(firstToday == null || firstToday.Group == "昨天", "midnight snapshot day rollover");
+    Check(!calendar[1].Detail.Contains("刚刚") && panel.History.SelectedIndex == 0 &&
+      VisibleIds().SequenceEqual(original), "clock tick preserves IDs and selection");
+    calendar.RefreshTimes(DateTime.Now);
+    Check(firstToday == null || firstToday.Group == "今天", "local date restored");
     try
     {
       // Deliver the same post-commit notification as the listener, without touching a clipboard.
@@ -123,6 +133,40 @@ internal static partial class Program
       await data.Execute(_ => { });
       await Dispatcher.Yield(DispatcherPriority.ContextIdle);
     }
+  }
+
+  private static async Task CheckImageZoom(MainWindow panel)
+  {
+    var preview = panel.Preview;
+    panel.History.SelectedIndex = 3;
+    await Click(panel.PreviewButton);
+    await Until(() => preview.Picture.Source != null, "image-ready zoom");
+    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+    Check(preview.IsImage && preview.Scroller.IsKeyboardFocusWithin, "keyboard focus for bitmap");
+    for (int i = 0; i < 5; i++) await Click(preview.Larger);
+    var scroll = preview.Scroller;
+    await Until(() => scroll.ScrollableHeight > 0 && scroll.ScrollableWidth > 0, "both scroll axes");
+    Check(Math.Abs(scroll.ScrollableWidth / 2 - scroll.HorizontalOffset) < 3 &&
+      Math.Abs(scroll.ScrollableHeight / 2 - scroll.VerticalOffset) < 3, "button zoom holds image center");
+    scroll.ScrollToHorizontalOffset(66);
+    scroll.ScrollToVerticalOffset(87);
+    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+    double ratioX = (scroll.HorizontalOffset + scroll.ViewportWidth * .5) / preview.Picture.Width;
+    double ratioY = (scroll.VerticalOffset + scroll.ViewportHeight * .5) / preview.Picture.Height;
+    Check(preview.HandleZoom(Key.OemPlus), "keyboard zoom");
+    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+    Check(Math.Abs((scroll.HorizontalOffset + scroll.ViewportWidth * .5) / preview.Picture.Width - ratioX) < .005 &&
+      Math.Abs((scroll.VerticalOffset + scroll.ViewportHeight * .5) / preview.Picture.Height - ratioY) < .005,
+      "zoom holds panned center");
+    await Snap(panel, "zoom");
+    for (int i = 0; i < 20; i++) preview.HandleZoom(Key.Add);
+    Check(!preview.Larger.IsEnabled && preview.Percent.Content as string == "800%", "zoom bound");
+    Check(preview.HandleZoom(Key.D1) && preview.Percent.Content as string == "100%", "native-size shortcut");
+    await Click(preview.FitButton);
+    Check(preview.HandleZoom(Key.D0) && !preview.HandleZoom(Key.Z), "fit shortcut");
+    await Until(() => scroll.ScrollableWidth == 0 && scroll.ScrollableHeight == 0, "fit restored");
+    await Click(panel.Back);
+    panel.History.SelectedIndex = 0;
   }
 
   private static async Task CheckPageOrder(StoreQueue data, List<long> added, long now)

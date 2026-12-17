@@ -79,9 +79,7 @@ internal sealed class ClipRow : INotifyPropertyChanged
     if (item.Kind == ClipKind.Text && item.Text is { Length: >= 36 } body)
       LengthHint = Encoding.UTF8.GetByteCount(body) == item.ByteCount ? new StringInfo(body).LengthInTextElements + " 字" : "长文本";
     Title = IsImage ? $"图片   {item.Width} × {item.Height}" : DisplayValue(item.Text ?? "", word);
-    string source = DisplayName(item.Source);
-    Detail = (source.Length == 0 ? "" : source + "  ·  ") + RelativeTime(item.CreatedAt);
-    if (IsImage) Detail += "  ·  " + FormatBytes(item.ByteCount);
+    Detail = Description(item, DateTime.Now);
     _order = order > 0 ? order.ToString() : "";
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
   }
@@ -91,6 +89,28 @@ internal sealed class ClipRow : INotifyPropertyChanged
     _order = order > 0 ? order.ToString() : "";
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChosen)));
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Order)));
+  }
+
+  private static string Description(ClipItem item, DateTime now)
+  {
+    string source = DisplayName(item.Source);
+    return (source.Length == 0 ? "" : source + "  ·  ") + RelativeTime(item.CreatedAt, now) +
+      (item.Kind == ClipKind.Image ? "  ·  " + FormatBytes(item.ByteCount) : "");
+  }
+
+  internal void RefreshTime(DateTime now, long midnight, string header)
+  {
+    if (Item == null) return;
+    if (HasGroup && !Pinned && Item.CreatedAt >= midnight && Group != header)
+    {
+      Group = header;
+      PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Group)));
+    }
+    string updated = Description(Item, now);
+    if (updated == Detail) return;
+    Detail = updated;
+    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Detail)));
+    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleText)));
   }
 
   internal static string DisplayValue(string value, string word)
@@ -138,10 +158,9 @@ internal sealed class ClipRow : INotifyPropertyChanged
     return display.Length > 28 ? display.Substring(0, char.IsHighSurrogate(display[25]) ? 25 : 26) + "…" : display;
   }
 
-  internal static string RelativeTime(long timestamp)
+  internal static string RelativeTime(long timestamp, DateTime now)
   {
     var time = DateTimeOffset.FromUnixTimeMilliseconds(timestamp).LocalDateTime;
-    var now = DateTime.Now;
     var age = now - time;
     if (age.TotalSeconds < 60 && age.TotalSeconds > -60) return "刚刚";
     if (age.TotalMinutes is >= 1 and < 60) return (int)age.TotalMinutes + " 分钟前";

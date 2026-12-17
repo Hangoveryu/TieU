@@ -17,6 +17,7 @@ public partial class MainWindow
 {
   private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(85) };
   private readonly DispatcherTimer _arrival = new() { Interval = TimeSpan.FromMilliseconds(85) };
+  private readonly DispatcherTimer _clock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(30) };
   private CancellationTokenSource? _query;
   private ClipFilter _kind;
   private long _since;
@@ -108,7 +109,8 @@ public partial class MainWindow
     if (!automatic) _interacted = selection > 0;
     Refresh.Visibility = Visibility.Collapsed;
     ActiveFilter.Visibility = _since > 0 || _source != "" ? Visibility.Visible : Visibility.Collapsed;
-    FilterLabel.Text = string.Join("  ·  ", new[] { _since > 0 ? "今天" : "", ClipRow.DisplayName(_source) }.Where(x => x != ""));
+    if (_since != 0) _since = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
+    UpdateFilterLabel(DateTime.Now);
     var filter = new ClipQuery { Filter = _kind, Text = Search.Text, Since = _since, Source = _source };
     UpdateCommands();
     try
@@ -145,6 +147,20 @@ public partial class MainWindow
     {
       if (request == _query) LoadFailed(e);
     }
+  }
+
+  private void UpdateFilterLabel(DateTime now)
+  {
+    FilterLabel.Text = string.Join("  ·  ", new[] { _since > 0 ? PagedHistory.DayLabel(_since, now) : "",
+      ClipRow.DisplayName(_source) }.Where(x => x != ""));
+  }
+
+  private void RefreshClock()
+  {
+    if (_released || !IsVisible || !InHistory || _rows == null) return;
+    var now = DateTime.Now;
+    _rows.RefreshTimes(now);
+    if (_since > 0) UpdateFilterLabel(now);
   }
 
   private void LoadFailed(Exception error)

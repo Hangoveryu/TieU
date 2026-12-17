@@ -98,11 +98,15 @@
         <DataTrigger Binding="{Binding IsImage}" Value="True">
           <Setter TargetName="Symbol" Property="Width" Value="60" />
           <Setter TargetName="Thumbnail" Property="Visibility" Value="Visible" />
+          <Setter TargetName="Digit" Property="HorizontalAlignment" Value="Left" />
+          <Setter TargetName="Digit" Property="VerticalAlignment" Value="Top" />
+          <Setter TargetName="Digit" Property="Margin" Value="-4,-2,0,0" />
           <Setter TargetName="TypeIcon" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
         <DataTrigger Binding="{Binding MissingThumbnail}" Value="True">
           <Setter TargetName="Symbol" Property="Width" Value="20" />
           <Setter TargetName="Thumbnail" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Digit" Property="Margin" Value="0" />
           <Setter TargetName="TypeIcon" Property="Visibility" Value="Visible" />
         </DataTrigger>
         <DataTrigger Binding="{Binding IsLink}" Value="True">

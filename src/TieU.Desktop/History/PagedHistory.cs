@@ -138,7 +138,8 @@ internal sealed class PagedHistory : IList, IDisposable
 
   private void Fill(ClipRow[] rows, IReadOnlyList<ClipItem?> items, ClipItem? previous, int skip = 0)
   {
-    string Group(ClipItem clip) => clip.Pinned ? "置顶记录" : clip.CreatedAt >= _midnight ? "今天" : "更早的记录";
+    string header = DayLabel(_midnight, DateTime.Now);
+    string Group(ClipItem clip) => clip.Pinned ? "置顶记录" : clip.CreatedAt >= _midnight ? header : "更早的记录";
     string last = previous == null ? "" : Group(previous);
     for (int i = 0; i < rows.Length; i++)
     {
@@ -148,6 +149,24 @@ internal sealed class PagedHistory : IList, IDisposable
       rows[i].Populate(item, group == last ? "" : group, _term, _selected.IndexOf(item.Id) + 1);
       last = group;
     }
+  }
+
+  internal static string DayLabel(long midnight, DateTime now)
+  {
+    DateTime day = DateTimeOffset.FromUnixTimeMilliseconds(midnight).LocalDateTime.Date;
+    if (day == now.Date) return "今天";
+    if (day == now.Date.AddDays(-1)) return "昨天";
+    return day.ToString(day.Year == now.Year ? "M 月 d 日" : "yyyy-MM-dd");
+  }
+
+  // Update in-memory labels only. A timer must not query the database or move
+  // items under the pointer while the user holds a panel open overnight.
+  internal void RefreshTimes(DateTime now)
+  {
+    string header = DayLabel(_midnight, now);
+    foreach (var page in _pages.Values)
+      foreach (var row in page)
+        row.RefreshTime(now, _midnight, header);
   }
 
   public void RefreshChoices()

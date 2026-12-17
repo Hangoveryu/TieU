@@ -23,7 +23,11 @@
     <Border Grid.Row="1" Background="{DynamicResource Subtle}" Margin="13,0" Visibility="Collapsed"
             x:Name="CanvasBox" CornerRadius="5" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
       <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                    AutomationProperties.Name="图片预览，按住 Ctrl 并滚动以缩放"
                     PreviewMouseWheel="ZoomWheel" SizeChanged="CanvasResized">
+        <ScrollViewer.Resources>
+          <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent" />
+        </ScrollViewer.Resources>
         <Image x:Name="Picture" HorizontalAlignment="Center" VerticalAlignment="Center"
                RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform" />
       </ScrollViewer>
@@ -36,14 +40,14 @@
     <DockPanel x:Name="ImageActions" Grid.Row="2" Margin="12,6,12,6" Visibility="Collapsed">
       <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Click="Save" Content="另存图片" x:Name="SaveButton" />
       <StackPanel Orientation="Horizontal">
-        <Button Style="{StaticResource IconButton}" Click="ZoomOut" ToolTip="缩小">
+        <Button x:Name="Smaller" Style="{StaticResource IconButton}" Click="ZoomOut" ToolTip="缩小  Ctrl+−">
           <ui:Glyph Kind="Subtract" Width="17" Height="17" />
         </Button>
-        <Button x:Name="Percent" Click="ActualSize" ToolTip="原始尺寸" MinWidth="50" FontSize="12" />
-        <Button Style="{StaticResource IconButton}" Click="ZoomIn" ToolTip="放大">
+        <Button x:Name="Percent" Click="ActualSize" ToolTip="原始尺寸  Ctrl+1" MinWidth="50" FontSize="12" />
+        <Button x:Name="Larger" Style="{StaticResource IconButton}" Click="ZoomIn" ToolTip="放大  Ctrl++">
           <ui:Glyph Kind="Add" Width="17" Height="17" />
         </Button>
-        <Button Style="{StaticResource IconButton}" Click="Fit" ToolTip="适合窗口">
+        <Button x:Name="FitButton" Style="{StaticResource IconButton}" Click="Fit" ToolTip="适合窗口  Ctrl+0">
           <ui:Glyph Kind="ArrowFit" Width="17" Height="17" />
         </Button>
       </StackPanel>

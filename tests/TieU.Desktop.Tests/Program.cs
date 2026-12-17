@@ -52,6 +52,9 @@ internal static partial class Program
     {
       if (args.Length == 2 && args[0] == "--soak" && int.TryParse(args[1], out int minutes) && minutes is >= 1 and <= 720)
         return RunSoak(minutes);
+      if (args.Length == 2 && args[0] == "--scale" && int.TryParse(args[1], out int count) &&
+          count is 100 or 1000 or 10000 or 100000)
+        return RunScale(count);
       if (args.Length != 0) return 2;
       var app = CreateApplication();
       app.DispatcherUnhandledException += (_, e) =>
