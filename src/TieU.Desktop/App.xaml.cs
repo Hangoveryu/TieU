@@ -105,21 +105,22 @@ public partial class App : Application
   private void SessionChanged(object sender, SessionSwitchEventArgs args)
   {
     if (args.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
-      Dispatcher.BeginInvoke(new Action(() => Suspend(args.Reason == SessionSwitchReason.SessionLock)));
+      Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() =>
+        Suspend(args.Reason == SessionSwitchReason.SessionLock, false)));
   }
 
   private void PowerMode(object sender, PowerModeChangedEventArgs args)
   {
     if (args.Mode is PowerModes.Resume or PowerModes.Suspend)
-      Dispatcher.BeginInvoke(new Action(() => Suspend(args.Mode == PowerModes.Suspend)));
+      Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => Suspend(args.Mode == PowerModes.Suspend, true)));
   }
 
-  private void Suspend(bool value)
+  private void Suspend(bool value, bool power)
   {
     if (_exiting) return;
     if (value) _panel?.Conceal();
-    _session?.Suspend(value);
-    if (!value) _ = _session?.CleanAsync();
+    _session?.Suspend(value, power);
+    if (_session?.Suspended == false) _ = _session.CleanAsync();
   }
 
   private async void Summon()
@@ -147,7 +148,8 @@ public partial class App : Application
   {
     if (_exiting) return;
     if (_panel?.IsVisible == true) _panel.Notify(message);
-    else if (_session?.ListenerError != null || message.Contains("写入失败")) _tray?.Notify(message);
+    else if (_session?.ListenerError != null || message.Contains("写入失败") || message.Contains("无法保存"))
+      _tray?.Notify(message);
   }
 
   private async Task ExitAsync(int code = 0)

@@ -220,6 +220,7 @@ internal static partial class Program
     Check(!panel.IsVisible && panel.History.Items.Count == 0, "hide releases content");
     await panel.OpenAsync(false);
     Check(panel.History.SelectedIndex == 0, "reopen at top");
+    await OptionsTests(panel, session);
     panel.Release();
     panel.Close();
     await data.CloseAsync();

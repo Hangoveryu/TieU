@@ -61,6 +61,9 @@ public sealed partial class ClipStore
     Backup(backup);
     using var keepBackup = StoreFiles.ReadFile(backup);
     using var tx = db.BeginTransaction();
+    // A missing preference also has a meaning: existing local history gets five days.
+    // Importing a one-day backup must never shorten that retention period.
+    bool wasEmpty = db.Number("SELECT NOT EXISTS(SELECT 1 FROM clips)") != 0;
     using var writer = new ClipWriter(db);
     var result = new ImportResult { IsLegacy = legacy };
     var records = legacy ? ReadLegacy(source, Path.GetDirectoryName(sourcePath)!, decodeImage)
@@ -73,17 +76,17 @@ public sealed partial class ClipStore
     }
     if (result.Added + result.Merged != source.Number("SELECT count(*) FROM clips"))
       throw new InvalidDataException("来源记录数校验失败。");
-    result.Settings = ImportSettings(source);
+    result.Settings = ImportSettings(source, wasEmpty);
     tx.Commit();
     return result;
   }
 
-  int ImportSettings(SqliteConnection source)
+  int ImportSettings(SqliteConnection source, bool wasEmpty)
   {
     int count = 0;
     foreach (string key in new[] { "retention_days", "theme" })
     {
-      if (GetSetting(key) != null) continue;
+      if ((key == "retention_days" && !wasEmpty) || GetSetting(key) != null) continue;
       object? raw = source.Value("SELECT CAST(value AS BLOB) FROM settings WHERE key=@key AND typeof(value)='text'", ("key", key));
       if (!(raw is byte[] bytes)) continue;
       string value = Decode(bytes);

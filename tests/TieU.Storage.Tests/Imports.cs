@@ -72,11 +72,11 @@ internal static partial class Program
     Reject<IOException>(() => target.Import(exported, exported, Decode));
     Check(target.Count(new ClipQuery()) == 2);
     var result = target.Import(exported, before, Decode);
-    Check(!result.IsLegacy && result.Added == 2 && result.Merged == 1 && result.Images == 1 && result.Settings == 1);
+    Check(!result.IsLegacy && result.Added == 2 && result.Merged == 1 && result.Images == 1 && result.Settings == 0);
     Check(target.Count(new ClipQuery()) == 4 && target.Get(local.Id)!.Pinned);
     Check(target.Get(local.Id)!.Source == "New" && target.Get(local.Id)!.CreatedAt == Now + 100);
     Check(target.Get(image.Id)!.Text == "existing id 2");
-    Check(target.GetSetting("theme") == "dark" && target.GetSetting("retention_days") == "3");
+    Check(target.GetSetting("theme") == "dark" && target.GetSetting("retention_days") == null);
     Check(target.GetSetting("autostart") == null && target.GetSetting("private") == null);
     Check(target.Count(new ClipQuery { Text = "later" }) == 0);
     var item = target.Find(new ClipQuery { Filter = ClipFilter.Image }).Single();
@@ -85,6 +85,12 @@ internal static partial class Program
     Check(target.Count(new ClipQuery()) == 4 && Hash(File.ReadAllBytes(exported)) == immutable);
     using (var original = new ClipStore(before))
       Check(original.Count(new ClipQuery()) == 2 && !original.Get(local.Id)!.Pinned);
+    using (var empty = new ClipStore(Temp("explicit-keep.db")))
+    {
+      empty.SetSetting("retention_days", "5");
+      Check(empty.Import(exported, Temp("explicit-before.db"), Decode).Settings == 1);
+      Check(empty.GetSetting("retention_days") == "5" && empty.GetSetting("theme") == "light");
+    }
 
     string modified = Temp("bad-digest.db");
     File.Copy(exported, modified);

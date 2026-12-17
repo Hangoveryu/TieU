@@ -37,8 +37,10 @@ internal sealed class Preferences
     if (int.TryParse(db.GetSetting("width"), out int w) && w is >= 328 and <= 1920) p.Width = w;
     if (int.TryParse(db.GetSetting("height"), out int h) && h is >= 380 and <= 2160) p.Height = h;
     string? pause = db.GetSetting("pause_until");
-    if (long.TryParse(pause, NumberStyles.Integer, CultureInfo.InvariantCulture, out long until))
-      p.PauseUntil = until;
+    // A malformed pause must not turn capture back on or crash the time formatter.
+    if (pause != null)
+      p.PauseUntil = long.TryParse(pause, NumberStyles.None, CultureInfo.InvariantCulture, out long until)
+        && until <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ? until : long.MaxValue;
     p.ProtectSecrets = db.GetSetting("protect") != "0";
     p.RememberSource = db.GetSetting("source") != "0";
     p.CaptureImages = db.GetSetting("images") != "0";

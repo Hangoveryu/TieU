@@ -17,19 +17,22 @@ internal sealed class HistorySession : IDisposable
   private int _saveNotification;
   private volatile bool _stopped;
   private bool _cleaning;
-  private bool _suspended;
+  private bool _locked;
+  private bool _sleeping;
+  private int _pauseVersion;
   private DateTime _lastProblem;
   private bool _busy;
 
   public AppFiles Files { get; }
   public StoreQueue Data { get; }
-  public Preferences Preferences { get; private set; }
+  public Preferences Preferences { get; }
   public AutoStart Startup { get; }
   public FocusCoordinator Focus { get; } = new();
   public GlobalHotKey HotKey { get; } = new();
   public string? ShortcutError { get; private set; }
   public string? ListenerError { get; private set; }
-  public bool Busy => _busy;
+  public bool Suspended => _locked || _sleeping;
+  public bool Busy => _busy || Suspended;
   public event Action? Changed;
   public event Action? OptionsChanged;
   public event Action<string>? Issue;
@@ -78,7 +81,7 @@ internal sealed class HistorySession : IDisposable
   {
     if (updateCapture)
     {
-      _monitor.Configure(_suspended ? new CapturePolicy(paused: true) : Preferences.CapturePolicy);
+      _monitor.Configure(Suspended ? new CapturePolicy(paused: true) : Preferences.CapturePolicy);
       ScheduleResume();
     }
     OptionsChanged?.Invoke();
@@ -97,18 +100,30 @@ internal sealed class HistorySession : IDisposable
 
   public async Task PauseAsync(long until)
   {
+    int version = ++_pauseVersion;
     long previous = Preferences.PauseUntil;
-    Preferences.PauseUntil = until;
-    if (Preferences.IsPaused) ApplyPreferences(true);
+    // Apply pause now, but leave the existing policy in place until a resume is durable.
+    if (until != 0)
+    {
+      Preferences.PauseUntil = until;
+      ApplyPreferences(true);
+    }
     try
     {
       await SaveOptionAsync("pause_until", until.ToString(System.Globalization.CultureInfo.InvariantCulture));
-      if (Preferences.PauseUntil == until) ApplyPreferences(true);
+      if (_stopped || version != _pauseVersion) return;
+      if (until == 0)
+      {
+        Preferences.PauseUntil = 0;
+        ApplyPreferences(true);
+      }
     }
     catch (Exception e)
     {
-      // A failed pause still applies for this session. Do not quietly resume.
-      if (until == 0) Preferences.PauseUntil = previous;
+      if (_stopped || version != _pauseVersion) return;
+      // A failed pause still applies for this session. Do not quietly resume,
+      // including when an automatic resume runs out of disk space.
+      if (until == 0 && previous != 0 && !Preferences.IsPaused) Preferences.PauseUntil = long.MaxValue;
       ApplyPreferences(true);
       Files.Log("preferences.pause", e);
       Issue?.Invoke("无法保存暂停状态，请检查数据目录");
@@ -125,12 +140,15 @@ internal sealed class HistorySession : IDisposable
     else ScheduleResume();
   }
 
-  public void Suspend(bool value)
+  public void Suspend(bool value, bool power)
   {
-    _suspended = value;
-    if (value) Focus.Cancel();
+    bool previous = Suspended;
+    if (power) _sleeping = value;
+    else _locked = value;
+    if (previous == Suspended) return;
+    if (Suspended) Focus.Cancel();
     ApplyPreferences(true);
-    if (!value) _ = CheckResumeAsync();
+    if (!Suspended) _ = CheckResumeAsync();
   }
 
   private async Task SaveAsync(CapturedItem item)
@@ -215,8 +233,12 @@ internal sealed class HistorySession : IDisposable
         var image = ImageCodec.FromPng(png);
         return new ImagePayload(image.Png, image.Thumbnail, image.Width, image.Height);
       }));
-      Preferences = await Data.Run(Preferences.Read);
-      ApplyPreferences(true);
+      var merged = await Data.Run(Preferences.Read);
+      // Never replace a live privacy policy with the preferences on disk. Its safety
+      // changes (e.g. pause) may have been made while the import was in flight.
+      Preferences.Days = merged.Days;
+      Preferences.Theme = merged.Theme;
+      ApplyPreferences();
       Changed?.Invoke();
       return result;
     }

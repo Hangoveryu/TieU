@@ -17,7 +17,9 @@ public partial class SettingsView : UserControl
   private HistorySession _session = null!;
   private Preferences Prefs => _session.Preferences;
   private bool _listening;
-  private bool _saving;
+  private int _pendingSaves;
+  private bool _binding;
+  private bool _adjustingDays;
   private bool _fileOperation;
 
   public SettingsView() => InitializeComponent();
@@ -109,18 +111,25 @@ public partial class SettingsView : UserControl
     RefreshState();
   }
 
-  private async Task SetAsync(string key, string value, Action apply, bool capture = false)
+  // The store queue persists options in click order. Updating the live policy now prevents
+  // a slow backup or another setting from delaying an exclusion or swallowing a second click.
+  private async Task<bool> SetAsync(string key, string value, Action apply, bool capture = false)
   {
-    if (_saving || _fileOperation) { RefreshState(); return; }
-    _saving = true;
+    if (_fileOperation) { RefreshState(); return false; }
+    _pendingSaves++;
     try
     {
-      await _session.SaveOptionAsync(key, value);
       apply();
       _session.ApplyPreferences(capture);
+      await _session.SaveOptionAsync(key, value);
+      return true;
     }
-    catch (Exception ex) { _panel.Fail("options.save", ex, "设置未保存，请检查存储空间"); }
-    finally { _saving = false; RefreshState(); }
+    catch (Exception ex)
+    {
+      _panel.Fail("options.save", ex, "设置仅本次生效，请检查存储空间");
+      return false;
+    }
+    finally { _pendingSaves--; RefreshState(); }
   }
 
   private async void AdjustSwitch(object sender, RoutedEventArgs e)
@@ -155,8 +164,9 @@ public partial class SettingsView : UserControl
     string names = Excluded.Text;
     try { CapturePolicy.ParseExclusions(names); }
     catch (ArgumentException ex) { _panel.Notify(ex.Message); return; }
-    await SetAsync("excluded", names, () => Prefs.Excluded = names, true);
-    if (Prefs.Excluded == names) _panel.Notify("排除名单已保存");
+    bool saved = await SetAsync("excluded", names, () => Prefs.Excluded = names, true);
+    if (saved && Prefs.Excluded == names) _panel.Notify("排除名单已保存");
+    else if (!saved) SaveNames.IsEnabled = true;
   }
 
   private async void ThemeClick(object sender, RoutedEventArgs e)
@@ -207,12 +217,28 @@ public partial class SettingsView : UserControl
   {
     _listening = false;
     RefreshState();
-    if (_saving || _fileOperation) return;
+    if (_binding || _fileOperation) return;
     if (!_session.Bind(shortcut, out string error)) { _panel.Notify(error); return; }
     string old = Prefs.Shortcut;
-    await SetAsync("shortcut", shortcut, () => Prefs.Shortcut = shortcut);
-    if (Prefs.Shortcut != shortcut && !_session.Bind(old, out _))
-      _panel.Notify("保存失败，当前快捷键仅本次有效");
+    _binding = true;
+    Shortcut.IsEnabled = false;
+    try
+    {
+      await _session.SaveOptionAsync("shortcut", shortcut);
+      Prefs.Shortcut = shortcut;
+    }
+    catch (Exception ex)
+    {
+      bool restored = _session.Bind(old, out _);
+      if (!restored) Prefs.Shortcut = shortcut;
+      _panel.Fail("options.shortcut", ex, restored ? "无法保存，已恢复原快捷键" : "新快捷键仅本次有效");
+    }
+    finally
+    {
+      _binding = false;
+      Shortcut.IsEnabled = true;
+      _session.ApplyPreferences();
+    }
   }
 
   private bool Confirm(string caption, string text) => _panel.Dialog(() =>
@@ -222,7 +248,9 @@ public partial class SettingsView : UserControl
   private async void DayClick(object sender, RoutedEventArgs e)
   {
     int days = int.Parse((string)((RadioButton)sender).Tag);
-    if (days == Prefs.Days || _saving || _fileOperation) { RefreshState(); return; }
+    if (_adjustingDays || _fileOperation) { RefreshState(); return; }
+    _adjustingDays = true;
+    One.IsEnabled = Three.IsEnabled = Five.IsEnabled = false;
     try
     {
       if (days < Prefs.Days)
@@ -233,12 +261,20 @@ public partial class SettingsView : UserControl
           $"改为 {days} 天后，超过 {days * 24} 小时的未置顶记录将自动删除。当前有 {count} 条符合条件，删除后无法撤销。要继续吗？"))
           return;
       }
-      await SetAsync("retention_days", days.ToString(), () => Prefs.Days = days);
-      await _session.CleanAsync();
+      // Persist explicit defaults too. Never schedule irreversible work for an unsaved value.
+      await _session.SaveOptionAsync("retention_days", days.ToString());
+      bool shorter = days < Prefs.Days;
+      Prefs.Days = days;
+      if (shorter) await _session.CleanAsync();
       UpdateSize();
     }
     catch (Exception ex) { _panel.Fail("retention", ex); }
-    finally { RefreshState(); }
+    finally
+    {
+      _adjustingDays = false;
+      One.IsEnabled = Three.IsEnabled = Five.IsEnabled = true;
+      RefreshState();
+    }
   }
 
   private void OpenDirectory(object sender, RoutedEventArgs e)
@@ -249,7 +285,12 @@ public partial class SettingsView : UserControl
 
   private async Task RunFileAsync(string status, Func<Task<string>> action)
   {
-    if (_fileOperation || _saving) return;
+    if (_fileOperation) return;
+    if (_pendingSaves > 0 || _adjustingDays || _binding)
+    {
+      _panel.Notify("正在保存设置，请稍后重试");
+      return;
+    }
     _fileOperation = true;
     IsEnabled = false;
     DataProgress.Text = status;
@@ -295,7 +336,7 @@ public partial class SettingsView : UserControl
     if (!_panel.Dialog(() => picker.ShowDialog(_panel) == true)) return;
     if (!Confirm("合并历史记录",
         "请先退出旧版，并保留原图目录。贴友会先将现有数据备份到 Backups，再合并记录和置顶状态。原文件不会被修改。\n\n" +
-        "未设置的保留天数与主题会从备份补充。合并后将按保留天数清理过期内容。确认导入吗？")) return;
+        "仅空库会继承备份的保留天数。已选过的天数和主题会保留。过期且未置顶的内容将自动清理。确认导入吗？")) return;
     await RunFileAsync("正在校验来源、备份并合并…", async () =>
     {
       var result = await _session.ImportAsync(picker.FileName);
