@@ -293,7 +293,7 @@ function Test-Rollback([string]$Target, [int]$Preserve) {
   $change = [IO.File]::ReadAllText($manifest).Replace($payload[$document], (Get-Digest $guide))
   [IO.File]::WriteAllText($manifest, $change)
   Set-LabValue $registration ManifestSHA256 (Get-Digest $manifest)
-  Set-LabValue $registration DisplayVersion '2.0'
+  Set-LabValue $registration DisplayVersion '2.0.0'
   $size = (Get-ChildItem -LiteralPath $Target -File -Force | Measure-Object Length -Sum).Sum
   Set-LabValue $registration EstimatedSize ([int][Math]::Ceiling($size / 1024)) DWord
   $before = Get-InstallState $Target
@@ -366,7 +366,7 @@ function Test-DefaultInstall {
   Set-LabValue $registration ManifestSHA256 ('0' * 64)
   try { Invoke-LabStep '拒绝登记摘要失配' 24 }
   finally { Set-LabValue $registration ManifestSHA256 (Get-Digest (Join-Path $default $marker)) }
-  Set-LabValue $registration DisplayVersion '2.0.1'
+  Set-LabValue $registration DisplayVersion "$version.1"
   try { Invoke-LabStep '拒绝覆盖更高版本' 25 }
   finally { Set-LabValue $registration DisplayVersion $version }
   Assert-Lab ((Get-InstallState $default) -ceq $before) '拒绝更新后状态变化'

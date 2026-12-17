@@ -123,7 +123,8 @@ internal sealed class AppFiles
           FileAccess.Write, FileShare.Read);
         output.Seek(0, SeekOrigin.End);
         using var log = new StreamWriter(output, new UTF8Encoding(false));
-        log.WriteLine($"{DateTime.UtcNow:O} 2.0.0 {stage} {error?.GetType().Name} {error?.HResult:X8}");
+        string version = typeof(AppFiles).Assembly.GetName().Version.ToString(3);
+        log.WriteLine($"{DateTime.UtcNow:O} {version} {stage} {error?.GetType().Name} {error?.HResult:X8}");
       }
     }
     catch (Exception) { /* Logging cannot be allowed to interrupt error handling. */ }

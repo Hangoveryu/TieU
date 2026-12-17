@@ -4,6 +4,7 @@ Run from the repository root on Windows with reportlab 5.1.3 and Microsoft YaHei
 """
 from pathlib import Path
 import re
+from xml.etree import ElementTree
 
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
@@ -13,6 +14,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = ElementTree.parse(ROOT / "Directory.Build.props").findtext("PropertyGroup/Version")
 DOCS = ROOT / "docs"
 SOURCE = DOCS / "用户使用手册.md"
 WIDTH, HEIGHT = A4
@@ -97,7 +99,7 @@ def draw_page(canvas, number, chapter, total):
     if y-40 > 778:
         raise ValueError(f"Page {number} overflow at {y-40}")
     rule(786)
-    write(LEFT, 808, "贴友  2.0.0     /     本地剪贴板历史", 9.4, MUTED)
+    write(LEFT, 808, f"贴友  {VERSION}     /     本地剪贴板历史", 9.4, MUTED)
     write(WIDTH-90, 808, f"0{number}   /   0{total}", 9.4, ACCENT, "Strong")
     canvas.showPage()
 
@@ -107,6 +109,8 @@ def main():
         pdfmetrics.registerFont(TTFont(name, "C:/Windows/Fonts/" + file, subfontIndex=0))
     source = SOURCE.read_text(encoding="utf-8").replace(chr(96), "")
     header, *chapters = source.split("\n## ")
+    if not VERSION or VERSION not in header:
+        raise ValueError("Manual and project version differ")
     result = Canvas(str(SOURCE.with_suffix(".pdf")), pagesize=A4, invariant=True, pageCompression=1)
     result.setAuthor("TieU contributors")
     result.setTitle(header.strip("# \n"))

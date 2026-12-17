@@ -52,7 +52,7 @@ internal sealed class HistorySession : IDisposable
 
   public async Task StartAsync()
   {
-    if (!HotKey.TryRegister(Preferences.Shortcut, out string error)) ShortcutError = error;
+    var binding = StartShortcutAsync();
     Focus.WarmUp();
     _ = ClipboardWriter.GetOwnerAsync();
     try { await _monitor.StartAsync(); }
@@ -63,10 +63,50 @@ internal sealed class HistorySession : IDisposable
       OptionsChanged?.Invoke();
       Issue?.Invoke(ListenerError);
     }
+    await binding;
     if (_stopped) return;
     ScheduleResume();
     _maintenance.Start();
     _ = CleanAsync();
+  }
+
+  private async Task StartShortcutAsync()
+  {
+    if (!Preferences.UseWinV)
+    {
+      if (!Bind(Preferences.Shortcut, out string error)) ShortcutError = error;
+      return;
+    }
+    if (HotKey.EnableWinV(out _)) return;
+    // Keep recording usable if the system rejects the optional override.
+    Preferences.UseWinV = false;
+    ShortcutError = HotKey.TryRegister(Preferences.Shortcut, out _)
+      ? "Win+V 不可用，已恢复 " + Preferences.Shortcut
+      : "Win+V 和原快捷键均不可用，请重新设置";
+    // Match the unchecked switch on the next launch too.
+    try { await SaveOptionAsync("use_win_v", "0"); }
+    catch (Exception e)
+    {
+      Files.Log("shortcut.revert", e);
+      if (ShortcutError != null) ShortcutError += "。设置未保存，重启时将重试";
+    }
+  }
+
+  public bool SetWinV(bool enabled, out string error)
+  {
+    if (enabled)
+    {
+      if (!HotKey.EnableWinV(out error)) return false;
+      ShortcutError = null;
+    }
+    else
+    {
+      // Hand Win+V back even if another program took the user's old shortcut.
+      HotKey.DisableWinV();
+      if (!Bind(Preferences.Shortcut, out error)) ShortcutError = error;
+    }
+    Preferences.UseWinV = enabled;
+    return true;
   }
 
   public bool Bind(string shortcut, out string error)

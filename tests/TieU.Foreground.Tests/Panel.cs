@@ -315,8 +315,9 @@ internal sealed class Panel : Form, IMessageFilter
     var anchor = target.Anchor ?? throw new InvalidOperationException();
     if (!(target.IsCaret ? Native.AtCaret(box, anchor) : index == 2))
       throw Fail("_CARET");
-    var bounds = PanelPlacement.GetBounds(target, 260, 100);
-    if (!Screen.FromHandle(box).WorkingArea.Contains(bounds) || bounds.IntersectsWith(anchor))
+    var pointer = PanelPlacement.CapturePointer() ?? throw Fail("_POINTER");
+    var bounds = PanelPlacement.GetBounds(pointer, 260, 100, Handle);
+    if (!Screen.FromPoint(pointer).WorkingArea.Contains(bounds) || bounds.Contains(pointer))
       throw Fail("_PLACEMENT");
     Bounds = bounds;
     return target;

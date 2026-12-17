@@ -15,6 +15,7 @@ internal static class Palette
     ("Subtle", "#F6F8FB", "#212731", () => SystemColors.ControlBrush),
     ("Field", "#FFFFFF", "#161B22", () => SystemColors.WindowBrush),
     ("FieldStroke", "#CBD8E8", "#414C5B", () => SystemColors.WindowTextBrush),
+    ("RowHighlight", "#88B5ED", "#537EBA", () => SystemColors.HighlightBrush),
     ("Stroke", "#DFE6EE", "#313A46", () => SystemColors.WindowTextBrush),
     ("Frame", "#B6C5D9", "#485566", () => SystemColors.WindowTextBrush),
     ("Ink", "#142238", "#EFF4F9", () => SystemColors.WindowTextBrush),

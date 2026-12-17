@@ -8,7 +8,8 @@ namespace TieU.Desktop.Services;
 
 internal sealed class Preferences
 {
-  public const string DefaultKey = "Ctrl+Shift+Z";
+  public const string DefaultKey = "Alt+C";
+  public bool UseWinV { get; set; }
   public string Theme { get; set; } = "system";
   public string Shortcut { get; set; } = DefaultKey;
   public bool ProtectSecrets { get; set; } = true;
@@ -28,6 +29,7 @@ internal sealed class Preferences
   public static Preferences Read(ClipStore db)
   {
     var p = new Preferences();
+    p.UseWinV = db.GetSetting("use_win_v") == "1";
     string? theme = db.GetSetting("theme");
     if (theme is "light" or "dark") p.Theme = theme;
     if (GlobalHotKey.TryNormalize(db.GetSetting("shortcut") ?? "", out string normalized))

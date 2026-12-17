@@ -21,6 +21,10 @@ internal static partial class Program
       !autostart.Owns(command.TrimStart('"'), RegistryValueKind.String), "preserve unrelated Run entries");
     var data = session.Data;
     var prefs = session.Preferences;
+    await data.Execute(db => { db.SetSetting("shortcut", "Ctrl+Alt+K"); db.SetSetting("use_win_v", "yes"); });
+    var custom = await data.Run(Preferences.Read);
+    Check(custom.Shortcut == "Ctrl+Alt+K" && !custom.UseWinV, "preserve custom key and require explicit opt-in");
+    await data.Execute(db => { db.SetSetting("shortcut", "Alt+C"); db.SetSetting("use_win_v", "0"); });
     await Click(panel.SettingsButton);
     await Click(settings.PrivacyTab);
     using (var hold = new ManualResetEventSlim())

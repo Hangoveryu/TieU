@@ -43,40 +43,29 @@ internal static partial class Program
   private static void PlacementAvoidance()
   {
     var work = new Rectangle(0, 0, 1366, 728);
-    Rectangle Place(int x, int y) => PanelPlacement.Place(new Rectangle(x, y, 2, 19), work, 414, 544, 96);
-    var middle = Place(675, 350);
-    Check(middle == new Rectangle(685, 176, 414, 544), $"short monitor uses free right side, got {middle}");
-    Check(Place(1000, 350) == new Rectangle(578, 176, 414, 544), "left side avoids right edge");
-    Check(Place(675, 70).Top == 97 && Place(675, 650).Top == 98, "vertical sides take priority");
-    Check(PanelPlacement.Place(new Rectangle(760, 600, 2, 19), new Rectangle(0, 0, 1600, 1350),
-      414, 544, 96).Top == 627, "below preferred when all four sides fit");
-    Check(PanelPlacement.Place(new Rectangle(-100, 350, 700, 19), work, 414, 544, 96).Left == 608,
-      "partly visible anchor stays usable");
-    var fallback = PanelPlacement.Place(null, work, 414, 544, 96);
-    foreach (var invalid in new[] {
-      new Rectangle(-1920, 0, 2, 19), new Rectangle(150, -19, 5, 19),
-      new Rectangle(200, 350, 0, 19), new Rectangle(int.MaxValue - 1, 0, 8, 1),
-      new Rectangle(0, int.MaxValue - 1, 2, 19)
-    })
-      Check(PanelPlacement.Place(invalid, work, 414, 544, 96) == fallback,
-        $"detached or invalid anchor uses safe fallback {invalid}");
+    Rectangle Place(int x, int y) => PanelPlacement.Place(new Point(x, y), work, 414, 544, 96);
+    Check(Place(675, 70) == new Rectangle(687, 82, 414, 544), "pointer prefers bottom right");
+    Check(Place(1000, 70) == new Rectangle(574, 82, 414, 544), "right edge flips horizontally");
+    Check(Place(675, 650) == new Rectangle(687, 94, 414, 544), "bottom edge flips vertically");
+    Check(Place(1000, 650) == new Rectangle(574, 94, 414, 544), "bottom right flips both axes");
+    Check(Place(675, 350) == new Rectangle(687, 176, 414, 544), "short display stays close on right");
+    Check(Place(1365, 767) == new Rectangle(939, 171, 414, 544), "taskbar pointer stays near work edge");
+    Check(Place(-30, 40) == new Rectangle(12, 52, 414, 544), "left taskbar uses visible area");
+    Check(Place(int.MaxValue, int.MinValue) == new Rectangle(939, 12, 414, 544), "extreme coordinates clamped safely");
     work = new Rectangle(0, 0, 800, 600);
-    Check(Place(384, 292).Left == 386 && Place(384, 292).Right == 800, "zero spare gap still avoids caret");
-    Check(Place(372, 292).Left == 380, "split reduced gap with outer edge");
-    var covered = PanelPlacement.Place(new Rectangle(40, 30, 300, 300),
-      new Rectangle(0, 0, 500, 400), 400, 300, 96);
-    Check(covered == new Rectangle(100, 100, 400, 300), "unavoidable overlap minimized on both axes");
+    Check(Place(385, 292).Left == 386, "one remaining pixel still avoids pointer");
+    Check(Place(414, 292).Right == 414, "zero spare gap on left avoids pointer");
     var tiny = new Rectangle(int.MinValue, int.MaxValue - 1, 1, 1);
-    Check(PanelPlacement.Place(tiny, tiny, 414, 544, 288) == tiny, "single pixel near coordinate limits");
+    Check(PanelPlacement.Place(tiny.Location, tiny, 414, 544, 288) == tiny, "single pixel near coordinate limits");
 
     foreach (uint dpi in new uint[] { 96, 120, 144, 168, 192, 216, 240, 288 })
     {
       int Px(int dip) => (int)Math.Round(dip * dpi / 96d, MidpointRounding.AwayFromZero);
       var monitor = new Rectangle(-Px(1366) - 813, -Px(728) - 22, Px(1366), Px(728));
-      var caret = new Rectangle(monitor.Left + Px(675), monitor.Top + Px(350), Px(2), Px(19));
-      var panel = PanelPlacement.Place(caret, monitor, 414, 544, dpi);
-      Check(panel.Left == caret.Right + Px(8) && panel.Bottom == monitor.Bottom - Px(8) &&
-        panel.Size == new Size(Px(414), Px(544)), $"negative monitor side placement at {dpi} DPI");
+      var pointer = new Point(monitor.Left + Px(675), monitor.Top + Px(350));
+      var panel = PanelPlacement.Place(pointer, monitor, 414, 544, dpi);
+      Check(panel.Left == pointer.X + Px(12) && panel.Bottom == monitor.Bottom - Px(8) &&
+        panel.Size == new Size(Px(414), Px(544)), $"negative monitor pointer placement at {dpi} DPI");
     }
     CheckMinimumOverlap();
   }
@@ -91,33 +80,32 @@ internal static partial class Program
       bool small = i < 1200;
       var work = new Rectangle(random.Next(-5000, 5000), random.Next(-3200, 3200),
         random.Next(1, small ? 64 : 4097), random.Next(1, small ? 64 : 2401));
-      var anchor = new Rectangle(random.Next(work.Left, work.Right), random.Next(work.Top, work.Bottom),
-        i % 3 == 0 ? 2 : random.Next(1, work.Width + 5), i % 3 == 0 ? 18 : random.Next(1, work.Height + 5));
+      var pointer = new Point(random.Next(work.Left, work.Right), random.Next(work.Top, work.Bottom));
       double width = random.Next(1, small ? 36 : 900) + .5;
       double height = random.Next(1, small ? 36 : 1050) + .5;
       uint dpi = scales[i % scales.Length];
-      var panel = PanelPlacement.Place(anchor, work, width, height, dpi);
+      var panel = PanelPlacement.Place(pointer, work, width, height, dpi);
       if (panel.Width <= 0 || panel.Height <= 0 || !work.Contains(panel)) throw new Exception($"work area {i}");
-      long Area(int x, int y)
-      {
-        var overlap = Rectangle.Intersect(new Rectangle(x, y, panel.Width, panel.Height), anchor);
-        return (long)overlap.Width * overlap.Height;
-      }
+      bool Avoids(int x, int y) => !new Rectangle(x, y, panel.Width, panel.Height).Contains(pointer);
       int lastX = work.Right - panel.Width, lastY = work.Bottom - panel.Height;
-      long best = Math.Min(Math.Min(Area(work.Left, work.Top), Area(lastX, work.Top)),
-        Math.Min(Area(work.Left, lastY), Area(lastX, lastY)));
-      // 小区域逐像素枚举，独立核对完整搜索空间，不预设候选方向。
+      bool canAvoid = Avoids(work.Left, work.Top) || Avoids(lastX, work.Top) ||
+        Avoids(work.Left, lastY) || Avoids(lastX, lastY);
       if (small)
+      {
+        // 独立枚举小屏上的所有合法位置，验证边距只在必要时让位。
+        bool any = false;
         for (int y = work.Top; y <= lastY; y++)
-          for (int x = work.Left; x <= lastX; x++) best = Math.Min(best, Area(x, y));
-      if (Area(panel.Left, panel.Top) != best) throw new Exception($"avoidable overlap {i}");
-      if (best == 0) avoidable++;
+          for (int x = work.Left; x <= lastX; x++) any |= Avoids(x, y);
+        if (canAvoid != any) throw new Exception($"incorrect edge criterion {i}");
+      }
+      if (panel.Contains(pointer) == canAvoid) throw new Exception($"avoidable pointer overlap {i}");
+      if (canAvoid) avoidable++;
 
       var delta = new Point(-7211, 3784);
       work.Offset(delta);
-      anchor.Offset(delta);
+      pointer.Offset(delta);
       panel.Offset(delta);
-      if (PanelPlacement.Place(anchor, work, width, height, dpi) != panel)
+      if (PanelPlacement.Place(pointer, work, width, height, dpi) != panel)
         throw new Exception($"monitor origin changed result {i}");
     }
     Check(avoidable > 0 && avoidable < 24000,

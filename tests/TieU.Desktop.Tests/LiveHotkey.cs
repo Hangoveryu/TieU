@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using TieU.Capture;
 using TieU.Desktop.Services;
 using TieU.Desktop.Themes;
+using TieU.Input;
 using TieU.Storage;
 using Forms = System.Windows.Forms;
 
@@ -20,15 +21,15 @@ internal static partial class Program
   [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint pid);
 
   // Explicit manual mode only. No listener, personal profile, startup key or clipboard writer.
-  private static int LiveHotkey()
+  private static int LiveHotkey(string shortcut = "F8")
   {
     var app = CreateApplication();
     _ = app.Dispatcher.BeginInvoke(new Action(async () =>
     {
       try
       {
-        await ProbePress();
-        Console.WriteLine("PASS WM_HOTKEY");
+        await ProbePress(shortcut);
+        Console.WriteLine("PASS " + shortcut);
         app.Shutdown(0);
       }
       catch (Exception ex)
@@ -40,7 +41,7 @@ internal static partial class Program
     return app.Run();
   }
 
-  private static async Task ProbePress()
+  private static async Task ProbePress(string shortcut)
   {
     string testId = Guid.NewGuid().ToString("N");
     string path = Path.Combine(Environment.CurrentDirectory, "out", "lab", "Key-" + testId);
@@ -49,7 +50,8 @@ internal static partial class Program
     files.PrepareRuntime();
     using var data = new StoreQueue(files.Database);
     var options = await data.Ready;
-    options.Shortcut = "F8";
+    if (shortcut == "F8") options.Shortcut = shortcut;
+    else Check(options.Shortcut == "Alt+C", "unexpected default");
     options.PauseUntil = long.MaxValue;
     Palette.Apply("light");
     using var session = new HistorySession(files, data, options);
@@ -61,6 +63,7 @@ internal static partial class Program
       UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true
     };
     start.EnvironmentVariables["TIEU_MANUAL_PROBE"] = testId;
+    start.EnvironmentVariables["TIEU_MANUAL_CHORD"] = shortcut;
     using var child = Process.Start(start) ?? throw new InvalidOperationException("target failed");
     try
     {
@@ -75,14 +78,23 @@ internal static partial class Program
       {
         if (Ours()) pressed.TrySetResult(Stopwatch.StartNew());
       };
-      Check(session.Bind(options.Shortcut, out _), "F8 unavailable");
-      Console.WriteLine("READY F8");
+      Check(session.Bind(options.Shortcut, out _), options.Shortcut + " unavailable");
+      if (shortcut == "Win+V")
+        Check(session.SetWinV(true, out _) && session.HotKey.Current == shortcut, "Win+V unavailable");
+      Console.WriteLine("READY " + shortcut);
       if (await Task.WhenAny(pressed.Task, Task.Delay(60000)) != pressed.Task || !Ours())
         throw new InvalidOperationException("no hotkey on test window");
       var elapsed = await pressed.Task;
+      if (shortcut == "Win+V")
+      {
+        Check(session.SetWinV(false, out _) && !session.HotKey.WinVActive &&
+          session.HotKey.Current == options.Shortcut, "failed to return to Alt+C");
+        Console.WriteLine("Win+V released, Alt+C registered");
+      }
       session.HotKey.Dispose();
       double focus = -1;
       panel.Search.GotKeyboardFocus += (_, _) => focus = elapsed.Elapsed.TotalMilliseconds;
+      var pointer = PanelPlacement.CapturePointer() ?? throw new InvalidOperationException("no pointer");
       await panel.ToggleAsync();
       await Dispatcher.Yield(DispatcherPriority.ContextIdle);
       var destination = panel.DestinationTarget;
@@ -96,8 +108,13 @@ internal static partial class Program
       var corner = panel.PointToScreen(new System.Windows.Point(0, 0));
       var end = panel.PointToScreen(new System.Windows.Point(panel.ActualWidth, panel.ActualHeight));
       var actual = Rectangle.FromLTRB((int)corner.X, (int)corner.Y, (int)end.X, (int)end.Y);
-      Console.WriteLine($"testCaret={anchor} panel={actual}");
-      Check(!actual.IntersectsWith(anchor!.Value), "caret obscured");
+      Console.WriteLine($"testCaret={anchor} testPointer={pointer} panel={actual}");
+      var expected = PanelPlacement.GetBounds(pointer, options.Width, options.Height,
+        new System.Windows.Interop.WindowInteropHelper(panel).Handle);
+      Check(Math.Abs(actual.X - expected.X) <= 1 && Math.Abs(actual.Y - expected.Y) <= 1 &&
+        Math.Abs(actual.Width - expected.Width) <= 1 && Math.Abs(actual.Height - expected.Height) <= 1,
+        "panel must follow invocation pointer");
+      Check(!actual.Contains(pointer), "pointer obscured");
       Check(panel.History.Items.Count == 0, "manual profile should be empty");
       Check(destination!.TextOnly, "plain edit format");
 
@@ -159,6 +176,8 @@ internal static partial class Program
       !Guid.TryParseExact(Environment.GetEnvironmentVariable("TIEU_MANUAL_PROBE"), "N", out var nonce) ||
       Console.ReadLine() != nonce.ToString("N")) return 2;
     Forms.Application.EnableVisualStyles();
+    var shortcut = Environment.GetEnvironmentVariable("TIEU_MANUAL_CHORD");
+    if (shortcut is not ("F8" or "Alt+C" or "Win+V")) return 2;
     using var target = new Forms.Form
     {
       Text = "TieU · 按键验证", ClientSize = new System.Drawing.Size(390, 124),
@@ -166,7 +185,7 @@ internal static partial class Program
     };
     using var label = new Forms.Label
     {
-      Text = "按 F8 验证贴友唤起与定位。此窗口将自动关闭。", AutoSize = true, Left = 18, Top = 21
+      Text = $"按 {shortcut} 验证贴友唤起与定位。此窗口将自动关闭。", AutoSize = true, Left = 18, Top = 21
     };
     using var editor = new Forms.TextBox { Left = 20, Top = 60, Width = 350, ShortcutsEnabled = false };
     target.Controls.Add(label);

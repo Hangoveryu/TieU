@@ -32,6 +32,8 @@ internal static partial class Program
   private static int Main(string[] args)
   {
     if (args.Length == 1 && args[0] == "--hotkey-panel") return LiveHotkey();
+    if (args.Length == 1 && args[0] == "--alt-c-panel") return LiveHotkey("Alt+C");
+    if (args.Length == 1 && args[0] == "--win-v-panel") return LiveHotkey("Win+V");
     if (args.Length == 1 && args[0] == "--hotkey-target") return HotkeyTarget();
     var name = new StringBuilder(128);
     if (!GetUserObjectInformation(GetProcessWindowStation(), 2, name, name.Capacity * 2, out _) ||
@@ -166,6 +168,7 @@ internal static partial class Program
     });
     await panel.ReloadAsync();
     await Snap(panel, "list");
+    VerifyRows(panel);
     Check(panel.History.Items.Count == 7 && panel.History.SelectedIndex == 0, "data loaded");
     Check(panel.Commit.IsEnabled && panel.Destination.Text == "仅复制", "safe tray mode");
     KeyPress(panel, Key.LeftAlt);
@@ -202,6 +205,8 @@ internal static partial class Program
     var settings = panel.Options;
     await Snap(panel, "general");
     Check(settings.GeneralTab.IsKeyboardFocused, "first settings focus");
+    Check(options.Shortcut == "Alt+C" && settings.Shortcut.Content as string == "Alt+C" &&
+      !options.UseWinV && settings.UseWinV.IsChecked == false, "default Alt+C, system shortcut off");
     Check(!settings.Startup.IsEnabled, "no portable auto-start");
     await Click(settings.PrivacyTab);
     await Snap(panel, "privacy");
@@ -220,6 +225,7 @@ internal static partial class Program
     await Click(panel.BannerAction);
     await Until(() => !options.IsPaused, "resume");
     await Snap(panel, "night");
+    VerifyRows(panel);
     panel.Width = panel.MinWidth;
     panel.Height = panel.MinHeight;
     await Snap(panel, "compact");
@@ -234,6 +240,23 @@ internal static partial class Program
     Check(!panel.IsVisible && panel.History.Items.Count == 0, "hide releases content");
     await panel.OpenAsync(false);
     Check(panel.History.SelectedIndex == 0, "reopen at top");
+    // Private stations can reject RegisterHotKey. Exercise restoration after the normal UI captures.
+    await Click(panel.SettingsButton);
+    await Click(settings.GeneralTab);
+    await Click(settings.UseWinV);
+    await Until(() => settings.UseWinV.IsEnabled, "Win+V switch settled");
+    Check(options.UseWinV && session.HotKey.WinVActive && session.HotKey.Current == "Win+V" &&
+      !settings.Shortcut.IsEnabled && settings.Shortcut.Content as string == "Win+V", "Win+V native hook enabled");
+    Check((await data.Run(Preferences.Read)).UseWinV, "Win+V preference persisted");
+    await Snap(panel, "win-v");
+    await Click(settings.UseWinV);
+    await Until(() => settings.UseWinV.IsEnabled, "release Win+V");
+    Check(!session.HotKey.WinVActive && !options.UseWinV && settings.Shortcut.IsEnabled &&
+      settings.Shortcut.Content as string == "Alt+C" && !(await data.Run(Preferences.Read)).UseWinV,
+      "system key released and normal shortcut selected");
+    Check(session.HotKey.Current == "Alt+C" || (session.HotKey.Current == null &&
+      session.ShortcutError != null && settings.ShortcutHelp.Text == session.ShortcutError), "restored or visible conflict");
+    await Click(panel.Back);
     await Regression(panel, session);
     await Interactions(panel);
     await CommitTests(panel, session);

@@ -149,7 +149,7 @@ def compare_legacy(path, rows, removed=None):
             image = path.parent / 'images/originals' / Path(recorded).name
             check(image.read_bytes() == row.png, 'old/new original bytes')
 
-def finish(base, frozen):
+def finish(base, frozen, version):
     check(inventory(base / 'old') == frozen['old'], 'old application source altered')
     for case, original in frozen['inputs'].items():
         check(inventory(base / 'inputs' / case) == original, 'source changed during import')
@@ -212,7 +212,7 @@ def finish(base, frozen):
         check(sorted(feedback) == ['badcrc', 'missing', 'oversize'], 'incomplete actionable errors')
     for name in ('missing', 'oversize', 'badcrc'):
         diagnostic = (base / 'dest' / name / 'status.log').read_text('utf8').splitlines()
-        pattern = r'[0-9:TZ.\-]+ 2\.0\.0 files ' + re.escape(rejected[name]) + r' [0-9A-F]{8}'
+        pattern = r'[0-9:TZ.\-]+ ' + re.escape(version) + ' files ' + re.escape(rejected[name]) + r' [0-9A-F]{8}'
         check(len(diagnostic) == 1 and re.fullmatch(pattern, diagnostic[0]), 'unexpected diagnostic fields')
     counts = {'activeDatabases': len(files), 'standaloneBackups': sum(map(len, backups.values())),
               'wpfHarnessAssertions': int(trace[-1].split()[1]), 'failedImports': len(failures),

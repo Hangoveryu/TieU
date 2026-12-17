@@ -1,6 +1,7 @@
 """Exercise packaged Store -> real WPF import -> both rollback copies. Run from the repository root."""
 import hashlib, io, json, os, shutil, struct, subprocess, sys, tarfile, uuid
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path.cwd()
 HERE = ROOT / 'tools/migration-lab'
@@ -134,6 +135,9 @@ def snapshot(base, current):
              test + 'TieU.Desktop.Tests.csproj']
     build = base / 'build'
     revision = extract_sources(base, build, files, current)
+    # A frozen source tree has its own release number, independent of the working copy.
+    version = ElementTree.parse(build / 'Directory.Build.props').findtext('PropertyGroup/Version')
+    check(version and len(version.split('.')) == 3 and all(n.isdigit() for n in version.split('.')), 'snapshot version')
     sqlite = regular(TOOLCHAIN / 'sqlite/sqlite3.dll')
     check(digest(sqlite) == HASHES['sqlite3.dll'], 'native hash')
     create(build / 'out/toolchain/sqlite/sqlite3.dll', sqlite)
@@ -154,7 +158,7 @@ def snapshot(base, current):
     for csproj in build.glob('*/*/*.csproj'):
         obj = csproj.parent / 'obj'
         metadata = obj / 'Release/net48' / (csproj.stem + '.AssemblyInfo.cs')
-        check('2.0.0+' + revision in metadata.read_text('utf8'), 'unidentified build')
+        check(version + '+' + revision in metadata.read_text('utf8'), 'unidentified build')
         restore = json.loads((obj / 'project.assets.json').read_bytes())['project']['restore']
         check(list(restore['sources']) == [str(PACKAGES)], 'unexpected NuGet source')
     files = {}
@@ -165,7 +169,7 @@ def snapshot(base, current):
         create(base / 'portable' / item.name, buf)
     check(files['sqlite3.dll'] == HASHES['sqlite3.dll'], 'output library mismatch')
     create(base / 'portable/portable.flag', base.name.encode('ascii'))
-    return files, revision
+    return files, revision, version
 
 def exercise(base):
     station.verify()
@@ -216,10 +220,10 @@ def main():
     result['edgeCases'] = [legacy(base, shape) for shape in ('oversize', 'fallback')]
     print('Packaged Store', result['generated'], flush=True)
     frozen = verification.prepare(base)
-    result['files'], result['revision'] = snapshot(base, current)
+    result['files'], result['revision'], result['version'] = snapshot(base, current)
     result['sequenceUnchanged'] = run_panel(base, result['files'], safe_env(base))
     result['rollback'] = legacy(base, 'rollback')
-    result.update(verification.finish(base, frozen))
+    result.update(verification.finish(base, frozen, result['version']))
     create(base / 'result.json', (json.dumps(result, ensure_ascii=False, indent=2) + '\n').encode('utf8'))
     print('PASS', result['counts'], 'clipboard sequence unchanged', result['sequenceUnchanged'])
 

@@ -68,7 +68,15 @@ public partial class SettingsView : UserControl
     Recording.Text = _session.ListenerError ?? (!Prefs.IsPaused ? "正在记录" :
       Prefs.PauseUntil == long.MaxValue ? "已暂停，等待手动恢复" :
       "暂停至 " + DateTimeOffset.FromUnixTimeMilliseconds(Prefs.PauseUntil).ToLocalTime().ToString("HH:mm"));
-    Shortcut.Content = _listening ? "请按组合键…" : Prefs.Shortcut;
+    bool active = _session.HotKey.WinVActive;
+    UseWinV.IsChecked = active;
+    UseWinV.IsEnabled = !_binding;
+    WinVHelp.Text = active
+      ? "已接管系统面板快捷键。关闭后恢复 " + Prefs.Shortcut + "，退出后交还系统。"
+      : "开启后替代系统剪贴板面板，不改变 Windows 历史记录设置。";
+    Shortcut.IsEnabled = !_binding && !active;
+    Shortcut.Content = _listening ? "请按组合键…" : active ? "Win+V" : Prefs.Shortcut;
+    ShortcutHelp.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
     ShortcutHelp.Text = _listening ? "按 Esc 取消。可用 Ctrl+Alt+K 或 F8 等。" :
       _session.ShortcutError ?? "点击右侧按键即可更改。";
     ShortcutHelp.SetResourceReference(ForegroundProperty, !_listening && _session.ShortcutError != null ? "Danger" : "Muted");
@@ -181,6 +189,7 @@ public partial class SettingsView : UserControl
 
   private void RecordShortcut(object sender, RoutedEventArgs e)
   {
+    if (_binding || _session.HotKey.WinVActive) return;
     _listening = !_listening;
     if (_listening) Keyboard.Focus(Shortcut);
     RefreshState();
@@ -217,6 +226,39 @@ public partial class SettingsView : UserControl
     return true;
   }
 
+  private async void ToggleWinV(object sender, RoutedEventArgs e)
+  {
+    bool enable = UseWinV.IsChecked == true;
+    _listening = false;
+    if (_binding || _fileOperation) { RefreshState(); return; }
+    if (!_session.SetWinV(enable, out var error))
+    {
+      RefreshState();
+      _panel.Notify(error);
+      return;
+    }
+    _binding = true;
+    RefreshState();
+    _session.ApplyPreferences();
+    try
+    {
+      await _session.SaveOptionAsync("use_win_v", enable ? "1" : "0");
+      if (error.Length != 0) _panel.Notify("Win+V 已交还系统。原快捷键不可用，请重新设置");
+    }
+    catch (Exception ex)
+    {
+      // Do not keep intercepting a system shortcut when consent could not be saved.
+      if (enable) _session.SetWinV(false, out _);
+      _panel.Fail("options.win-v", ex, enable ? "未能保存，已取消接管" : "已停止接管，重启后请重新确认设置");
+    }
+    finally
+    {
+      _binding = false;
+      RefreshState();
+      _session.ApplyPreferences();
+    }
+  }
+
   private async Task ChangeShortcutAsync(string shortcut)
   {
     _listening = false;
@@ -225,7 +267,7 @@ public partial class SettingsView : UserControl
     if (!_session.Bind(shortcut, out string error)) { _panel.Notify(error); return; }
     string old = Prefs.Shortcut;
     _binding = true;
-    Shortcut.IsEnabled = false;
+    RefreshState();
     try
     {
       await _session.SaveOptionAsync("shortcut", shortcut);
@@ -240,7 +282,7 @@ public partial class SettingsView : UserControl
     finally
     {
       _binding = false;
-      Shortcut.IsEnabled = true;
+      RefreshState();
       _session.ApplyPreferences();
     }
   }

@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if ((Get-Location).Path -ne $project) { throw '请在项目根目录运行' }
 . (Join-Path $project 'installer\compiler.ps1')
+. (Join-Path $project 'scripts\payload.ps1')
 $package = Join-Path $project 'scripts\package.ps1'
 $scratch = Join-Path $project 'out\installer-lab'
 $id = [guid]::NewGuid().ToString('N')
@@ -19,14 +20,14 @@ Initialize-PackageDirectory $scratch
 Initialize-PackageDirectory $fixture
 Initialize-PackageDirectory $source
 $probe = Join-Path $fixture 'fixture.cs'
-[IO.File]::WriteAllText($probe, @'
+[IO.File]::WriteAllText($probe, @"
 using System.Reflection;
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("$version.0")]
 internal static class Fixture
 {
   public static int Main() => 99;
 }
-'@)
+"@)
 $assemblies = @(
   'TieU.exe','TieU.Storage.dll','TieU.Input.dll','TieU.Capture.dll','Microsoft.Data.Sqlite.dll',
   'SQLitePCLRaw.core.dll','SQLitePCLRaw.provider.sqlite3.dll','System.Buffers.dll',
@@ -73,9 +74,9 @@ function Assert-Collision([string]$Directory, [switch]$Lab, [switch]$FileLocked)
 }
 
 function Assert-Archive([string]$Directory) {
-  $exe = Join-Path $Directory 'tieu-setup-2.0.0-x64.exe'
-  $zipPath = Join-Path $Directory 'tieu-portable-2.0.0-x64.zip'
-  if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ne '2.0.0') { throw '安装文件版本不匹配' }
+  $exe = Join-Path $Directory "tieu-setup-$version-x64.exe"
+  $zipPath = Join-Path $Directory "tieu-portable-$version-x64.zip"
+  if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ne $version) { throw '安装文件版本不匹配' }
   $hashes = @(Get-Content -LiteralPath (Join-Path $Directory 'SHA256SUMS.txt'))
   if ($hashes.Count -ne 2) { throw '交付文件摘要数量不符' }
   foreach ($path in @($exe,$zipPath)) {
@@ -133,7 +134,7 @@ Invoke-InstallerCompiler -Target library -Output $capture -Source @($probe)
 
 $probeDir = Join-Path $fixture 'release-probe'
 $labDir = Join-Path $fixture 'release-lab'
-$outputs = @('tieu-setup-2.0.0-x64.exe','tieu-portable-2.0.0-x64.zip','SHA256SUMS.txt')
+$outputs = @("tieu-setup-$version-x64.exe","tieu-portable-$version-x64.zip",'SHA256SUMS.txt')
 Initialize-PackageDirectory $probeDir
 # 每个同名文件都可能属于使用者，不能单凭名称判断归属。
 foreach ($name in $outputs) {

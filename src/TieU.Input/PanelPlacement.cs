@@ -6,85 +6,54 @@ namespace TieU.Input;
 
 public static class PanelPlacement
 {
-  public static Rectangle GetBounds(FocusTarget? target, double widthDip, double heightDip)
+  public static Point? CapturePointer() => Native.GetCursorPos(out var point) ? point : null;
+
+  public static Rectangle GetBounds(Point? pointer, double widthDip, double heightDip, IntPtr panel)
   {
     const uint nearest = 2;
-    IntPtr window = target?.Window ?? IntPtr.Zero;
-    Rectangle? anchor = target?.Anchor;
-    IntPtr display = IntPtr.Zero;
-    if (anchor is Rectangle r && Valid(r))
-    {
-      var rect = new Native.Rect { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom };
-      // 旧屏已拔除时，优先跟随系统重新安置的窗口，不能让旧坐标吸附到无关的邻屏。
-      display = Native.MonitorFromRect(ref rect, 0);
-    }
-    if (display == IntPtr.Zero) anchor = null;
-    if (display == IntPtr.Zero && window != IntPtr.Zero)
-      display = Native.MonitorFromWindow(window, nearest);
-    if (display == IntPtr.Zero && Native.GetCursorPos(out var point))
-      display = Native.MonitorFromPoint(point, nearest);
-
+    // 指针和输入焦点可能分处不同显示器。只有无法获取指针时才退回面板所在屏。
+    IntPtr display = pointer is Point point
+      ? Native.MonitorFromPoint(point, nearest)
+      : Native.MonitorFromWindow(panel, nearest);
     var info = new Native.MonitorInfo { Size = Marshal.SizeOf<Native.MonitorInfo>() };
     Rectangle work = Native.GetMonitorInfo(display, ref info) ? info.Work.Bounds :
       new Rectangle(0, 0, Math.Max(1, Native.GetSystemMetrics(0)), Math.Max(1, Native.GetSystemMetrics(1)));
-    return Place(anchor, work, widthDip, heightDip, DisplayDpi(window, display, work));
+    return Place(pointer, work, widthDip, heightDip, DisplayDpi(panel, display, work));
   }
 
-  internal static Rectangle Place(Rectangle? anchor, Rectangle work, double widthDip, double heightDip, uint dpi)
+  internal static Rectangle Place(Point? pointer, Rectangle work, double widthDip, double heightDip, uint dpi)
   {
-    if (!Valid(work)) throw new ArgumentOutOfRangeException(nameof(work));
-    if (anchor is Rectangle input && (!Valid(input) || !work.IntersectsWith(input))) anchor = null;
+    if (work.Width <= 0 || work.Height <= 0 || (long)work.Left + work.Width > int.MaxValue ||
+        (long)work.Top + work.Height > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(work));
     if (dpi is < 48 or > 960) dpi = 96;
     int Pixels(double dip, int fallback) => (int)Math.Round(
       (dip > 0 && dip <= 100000 ? dip : fallback) * dpi / 96.0, MidpointRounding.AwayFromZero);
-    int gap = Pixels(8, 8);
-    int pad = anchor.HasValue ? gap : 2 * gap;
+    int gap = Pixels(12, 12);
+    int pad = pointer.HasValue ? Pixels(8, 8) : Pixels(16, 16);
     int mx = Math.Min(pad, (work.Width - 1) / 2);
     int my = Math.Min(pad, (work.Height - 1) / 2);
-    int width = Math.Max(1, Math.Min(Pixels(widthDip, 404), work.Width - 2 * mx));
-    int height = Math.Max(1, Math.Min(Pixels(heightDip, 536), work.Height - 2 * my));
-    int minX = work.Left + mx, minY = work.Top + my;
-    int maxX = work.Right - mx - width, maxY = work.Bottom - my - height;
-    if (anchor is not Rectangle r)
-      return new Rectangle(maxX, maxY, width, height);
+    int width = Math.Max(1, Math.Min(Pixels(widthDip, 414), work.Width - 2 * mx));
+    int height = Math.Max(1, Math.Min(Pixels(heightDip, 544), work.Height - 2 * my));
+    if (pointer is not Point cursor)
+      return new Rectangle(work.Right - mx - width, work.Bottom - my - height, width, height);
 
-    // 屏幕绝对坐标不缩放。四边的余量均已扣除面板尺寸，包含光标间距和外侧留白。
-    int x = Math.Max(minX, Math.Min(maxX, r.Left));
-    int y = Math.Max(minY, Math.Min(maxY, r.Top));
-    long below = (long)work.Bottom - r.Bottom - height, above = (long)r.Top - work.Top - height;
-    long right = (long)work.Right - r.Right - width, left = (long)r.Left - work.Left - width;
-    if (below >= gap + my) return new Rectangle(x, r.Bottom + gap, width, height);
-    if (above >= gap + my) return new Rectangle(x, r.Top - gap - height, width, height);
-    if (right >= gap + mx) return new Rectangle(r.Right + gap, y, width, height);
-    if (left >= gap + mx) return new Rectangle(r.Left - gap - width, y, width, height);
-
-    // 放得下面板却留不满间距时，选余量最大的一边，将空间分给光标和工作区边界。
-    long room = Math.Max(Math.Max(below, above), Math.Max(right, left));
-    if (room >= 0)
+    // 仅尺寸和间距随 DPI 缩放。托盘附近的指针可能在任务栏上，先投影到工作区。
+    int Coordinate(int point, int first, int end, int size, int margin)
     {
-      int space = (int)((room + 1) / 2);
-      if (room == below) return new Rectangle(x, r.Bottom + space, width, height);
-      if (room == above) return new Rectangle(x, r.Top - space - height, width, height);
-      if (room == right) return new Rectangle(r.Right + space, y, width, height);
-      return new Rectangle(r.Left - space - width, y, width, height);
+      int p = Math.Max(first, Math.Min(point, end - 1));
+      int after = end - p - size, before = p - first - size;
+      if (after >= gap + margin) return p + gap;
+      if (before >= gap + margin) return p - gap - size;
+
+      // 两侧都不够宽时平分剩余空间。右、下边界不包含在矩形内，紧贴也能避让。
+      if (after >= before && after > 0) return p + (after + 1) / 2;
+      if (before >= 0) return p - size - (before + 1) / 2;
+      return after >= before ? end - size - margin : first + margin;
     }
 
-    // 矩形相交面积为两轴重叠长度的乘积。每轴的最小值在可移动区间端点取得。
     return new Rectangle(
-      LeastOverlap(x, work.Left, work.Right - width, width, r.Left, r.Right),
-      LeastOverlap(y, work.Top, work.Bottom - height, height, r.Top, r.Bottom),
-      width, height);
-  }
-
-  private static bool Valid(Rectangle area) => area.Width > 0 && area.Height > 0 &&
-    (long)area.Left + area.Width <= int.MaxValue && (long)area.Top + area.Height <= int.MaxValue;
-
-  private static int LeastOverlap(int preferred, int first, int last, int size, int start, int end)
-  {
-    long Overlap(int p) => Math.Max(0L, Math.Min((long)p + size, end) - Math.Max(p, start));
-    long a = Overlap(first), b = Overlap(last);
-    if (Overlap(preferred) <= Math.Min(a, b)) return preferred;
-    return a <= b ? first : last;
+      Coordinate(cursor.X, work.Left, work.Right, width, mx),
+      Coordinate(cursor.Y, work.Top, work.Bottom, height, my), width, height);
   }
 
   private static uint DisplayDpi(IntPtr window, IntPtr monitor, Rectangle work)
@@ -98,7 +67,7 @@ public static class PanelPlacement
         if (dpi != 0) return dpi;
       }
 
-      // 旧式输入程序可能只回报 96 DPI。使用本进程未显示、不可激活的窗口测目标屏。
+      // 面板仍在另一块屏幕上时，用不可激活的隐藏窗口测指针所在屏的 DPI。
       IntPtr probe = Native.CreateWindowEx(0x08000080, "STATIC", null, 0x80000000, work.X, work.Y, 1, 1,
         IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
       if (probe == IntPtr.Zero) return 96;

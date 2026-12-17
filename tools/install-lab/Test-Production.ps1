@@ -156,7 +156,7 @@ def installation(files, links, records):
         ids.append(file_id(path))
     exe = str(target / "TieU.exe")
     command = '"' + str(target / "uninstall.exe") + '"'
-    values = dict(DisplayName="贴友 2", Publisher="TieU", DisplayVersion="2.0.0", InstallLocation=str(target),
+    values = dict(DisplayName="贴友 2", Publisher="TieU", DisplayVersion=cfg["version"], InstallLocation=str(target),
                   DisplayIcon='"' + exe + '",0', UninstallString=command, QuietUninstallString=command + " /S",
                   EstimatedSize=(total + 1023) // 1024, NoModify=1, NoRepair=1, PreserveDirectory=0,
                   ManifestSHA256=files[marker])
@@ -261,7 +261,7 @@ function Get-Validation([string]$Phase) {
   $original = if ($Phase -ne 'preflight') { $initial.folders }
   $inputData = @{
     phase = $Phase; work = $relative; folders = $folders; original = $original
-    setup = $setupName; sha = $Sha256; names = $allowed
+    setup = $setupName; sha = $Sha256; names = $allowed; version = $version
   } | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii
   $line = $inputData | & $python -I -B -X utf8 -c $probe 2>&1
   if ($LASTEXITCODE -ne 0 -or $line -isnot [string]) { throw 'probe' }
@@ -319,7 +319,7 @@ try {
   $release = Join-Path $project 'release'
   Confirm-PlainDirectory $release
   . (Join-Path $project 'scripts\payload.ps1')
-  if ($version -cne '2.0.0') { throw 'version' }
+  if ($version -cne '2.0.1') { throw 'version' }
   $setupName = "tieu-setup-$version-x64.exe"
   $setup = Join-Path $release $setupName
   $report.gate = 'sha256'

@@ -195,7 +195,8 @@ public partial class MainWindow
     EmptyHint.Text = _loadError ? "请检查磁盘空间或数据目录权限" :
       Filtered ? "试试更短的关键词，或清除筛选条件" :
       paused ? "继续记录后，新的内容将保存在本机" :
-      $"复制文字或图片，在输入框里按 {Prefs.Shortcut}\n选择一条，直接贴回原处";
+      _session.HotKey.Current == null && _session.ShortcutError != null ? "请先在设置中更换快捷键，或从托盘打开" :
+      $"复制文字或图片，按 {_session.HotKey.Current ?? Prefs.Shortcut} 在鼠标旁唤起\n选择一条，贴回原输入框";
     EmptyAction.Content = _loadError ? "重试" : Filtered ? "清除条件" : "继续记录";
     EmptyAction.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
   }

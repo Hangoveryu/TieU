@@ -6,6 +6,8 @@ import stat
 import struct
 import sys
 
+VERSION = "2.0.1"
+
 
 def require(value, why):
     if not value:
@@ -52,7 +54,7 @@ def blocks(image, uninstall=False):
 def inspect_package(root, digest, uninstaller):
     lab = root / "out/installer-lab"
     scope = lab / "isolated"
-    image = read_file(lab / "lab-release/tieu-setup-2.0.0-x64.exe")
+    image = read_file(lab / f"lab-release/tieu-setup-{VERSION}-x64.exe")
     require(hashlib.sha256(image).hexdigest() == digest.lower(), "wrong installer hash")
     install = blocks(image)
     remove = blocks(install[-1], True)

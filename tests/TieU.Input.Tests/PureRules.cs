@@ -11,7 +11,7 @@ internal static partial class Program
   {
     foreach (var row in new[] {
       (" control +shift+ z ", "Ctrl+Shift+Z"), ("alt + CTRL + k", "Ctrl+Alt+K"),
-      ("Alt+R", "Alt+R"), ("ctrl+4", "Ctrl+4"), ("f8", "F8"), ("Alt+F23", "Alt+F23"),
+      ("Alt+R", "Alt+R"), ("alt+c", "Alt+C"), ("ctrl+4", "Ctrl+4"), ("f8", "F8"), ("Alt+F23", "Alt+F23"),
       ("Shift+F9", "Shift+F9"), ("shift+alt+Ctrl+1", "Ctrl+Alt+Shift+1")
     })
       Check(GlobalHotKey.TryNormalize(row.Item1, out string norm) && norm == row.Item2, $"normalize {row.Item2}");
@@ -21,7 +21,7 @@ internal static partial class Program
       "F2", "F5", "Shift+F10", "Ctrl+M", "Ctrl+0", "Ctrl+1", "Ctrl+P", "Ctrl+F",
       "Ctrl+Shift+V", "Ctrl+Shift+C", "Shift+S", "Alt+1", "Alt+F4", "Win+2", "Ctrl+中",
       "Ctrl+F１２", "Ctrl+Space", "Ctrl+\n+R", "Ctrl+S", "Ctrl+Z", "Ctrl+A", "Ctrl+Alt+V",
-      "Ctrl+F3\0", "Alt+\tK", new string('f', 5000) };
+      "Win+V", "Ctrl+F3\0", "Alt+\tK", new string('f', 5000) };
     foreach (string item in bad)
       if (GlobalHotKey.TryNormalize(item, out string text) || text.Length != 0) throw new Exception("reserved chord accepted");
     Check(true, $"reject {bad.Length} ambiguous, reserved or invalid shortcuts");
@@ -55,21 +55,36 @@ internal static partial class Program
     binding.Release();
     binding.Release();
     Check(leases.Count == 0 && binding.Current == null, "release is idempotent");
+    var gesture = new WinVGesture();
+    for (int flags = 0; flags < 64; flags++)
+    {
+      bool Held(int key) => (flags & key) != 0;
+      Check(WinVGesture.IsShortcut(Held(1), Held(2), Held(4), Held(8), Held(16), Held(32)) ==
+        (flags is 1 or 2 or 3), "only unmodified left/right Win + a fresh V");
+    }
+    Check(gesture.Update(true, false) == WinVAction.Pass && gesture.Update(false, false) == WinVAction.Pass,
+      "ordinary V passes through");
+    Check(gesture.Update(true, true) == WinVAction.Summon && gesture.Update(true, true) == WinVAction.Suppress,
+      "one activation per press");
+    Check(gesture.Update(true, false) == WinVAction.Suppress && gesture.Update(false, false) == WinVAction.Suppress,
+      "hold V past Win release");
+    Check(gesture.Update(false, true) == WinVAction.Pass && gesture.Update(true, true) == WinVAction.Summon,
+      "second Win+V after release");
   }
 
   private static void Geometry()
   {
     var work = new Rectangle(-1920, 0, 1920, 1040);
-    var below = PanelPlacement.Place(new Rectangle(-1725, 150, 2, 16), work, 380, 520, 144);
-    Check(below == new Rectangle(-1725, 178, 570, 780), "150 percent negative monitor preserves global origin");
-    var above = PanelPlacement.Place(new Rectangle(-40, 1000, 2, 16), work, 380, 520, 120);
-    Check(above.Right == -10 && above.Bottom == 990, "125 percent fits above and clamps right");
+    var below = PanelPlacement.Place(new Point(-1725, 150), work, 380, 520, 144);
+    Check(below == new Rectangle(-1707, 168, 570, 780), "150 percent negative monitor preserves global origin");
+    var above = PanelPlacement.Place(new Point(-40, 1000), work, 380, 520, 120);
+    Check(above.Right == -55 && above.Bottom == 985, "125 percent fits above and left");
     var fallback = PanelPlacement.Place(null, work, 404, 536, 96);
-    Check(fallback.Bottom == 1024 && fallback.Right == -16, "no anchor uses bottom right");
-    var stale = PanelPlacement.Place(new Rectangle(-500, -5000, 2, 16), work, 380, 520, 96);
-    Check(work.Contains(stale), "detached monitor stale anchor stays on screen");
+    Check(fallback.Bottom == 1024 && fallback.Right == -16, "pointer unavailable uses bottom right");
+    var stale = PanelPlacement.Place(new Point(-500, -5000), work, 380, 520, 96);
+    Check(work.Contains(stale), "detached monitor stale pointer stays on screen");
     var invalidSize = PanelPlacement.Place(null, work, double.NaN, double.PositiveInfinity, 0);
-    Check(invalidSize.Width == 404 && invalidSize.Height == 536, "safe invalid dimension defaults");
+    Check(invalidSize.Width == 414 && invalidSize.Height == 544, "safe invalid dimension defaults");
     int iterations = 0;
     foreach (uint dpi in new uint[] { 96, 120, 144, 168, 192 })
     foreach (int x in new[] { -2440, -1, 0, 1920 })
@@ -79,7 +94,7 @@ internal static partial class Program
     foreach (int dy in new[] { -20, 0, 200, 550, 1200 })
     {
       var area = new Rectangle(x, y, size, size);
-      var bounds = PanelPlacement.Place(new Rectangle(x + dx, y + dy, 2, 18), area, 380, 520, dpi);
+      var bounds = PanelPlacement.Place(new Point(x + dx, y + dy), area, 380, 520, dpi);
       if (!area.Contains(bounds) || bounds.Width < 1 || bounds.Height < 1) throw new Exception("escaped work area");
       iterations++;
     }

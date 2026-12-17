@@ -81,7 +81,6 @@ internal static class Native
   [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(IntPtr window);
   [DllImport("user32.dll")] internal static extern bool GetCursorPos(out Point point);
   [DllImport("user32.dll")] internal static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
-  [DllImport("user32.dll")] internal static extern IntPtr MonitorFromRect(ref Rect rect, uint flags);
   [DllImport("user32.dll")] internal static extern IntPtr MonitorFromPoint(Point point, uint flags);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern IntPtr CreateWindowEx(uint extendedStyle, string kind, string? name, uint style,

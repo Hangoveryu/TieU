@@ -164,26 +164,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     return OpenAsync(true);
   }
 
-  internal async Task OpenAsync(bool nearInput, bool settings = false)
+  internal async Task OpenAsync(bool captureTarget, bool settings = false)
   {
     if (_released || _modal || _session.Suspended || (_session.Busy && !Options.FileOperation)) return;
     if (Options.FileOperation)
     {
       // A user who hid a long import can still reach privacy controls.
       settings = true;
-      nearInput = false;
+      captureTarget = false;
     }
     CancelSubmission();
     int generation = ++_generation;
     _opening = true;
     try
     {
-      if (!nearInput) _session.Focus.Cancel();
-      var original = nearInput ? GetForegroundWindow() : IntPtr.Zero;
-      var target = nearInput ? await _session.Focus.CaptureAsync() : null;
+      // 先记住唤起时的鼠标位置，输入识别慢时也不追着移动中的指针跳屏。
+      var pointer = PanelPlacement.CapturePointer();
+      if (!captureTarget) _session.Focus.Cancel();
+      var original = captureTarget ? GetForegroundWindow() : IntPtr.Zero;
+      var target = captureTarget ? await _session.Focus.CaptureAsync() : null;
       if (generation != _generation || _released) return;
       // A slow UIA provider must not open over a different window the user just activated.
-      if (nearInput && (original != GetForegroundWindow() || (target != null && target.Window != original)))
+      if (captureTarget && (original != GetForegroundWindow() || (target != null && target.Window != original)))
       {
         _session.Focus.Cancel();
         return;
@@ -193,7 +195,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
       UpdateTarget();
       OptionsApplied();
       if (_hwnd == IntPtr.Zero) _hwnd = new WindowInteropHelper(this).EnsureHandle();
-      var rect = PanelPlacement.GetBounds(_target, Prefs.Width, Prefs.Height);
+      var rect = PanelPlacement.GetBounds(pointer, Prefs.Width, Prefs.Height, _hwnd);
       SetWindowPos(_hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0014);
       Topmost = _fixed;
       bool appearing = !IsVisible;

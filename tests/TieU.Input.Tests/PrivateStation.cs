@@ -89,6 +89,48 @@ internal static partial class Program
     Check(fired == 1, "stale and mismatched WM_HOTKEY ignored");
     window.Dispose();
     Check(window.Current == null && !window.TryRegister("F8", out _), "disposed message window refuses new bindings");
+    await WinVSwitch();
+  }
+
+  private static async Task WinVSwitch()
+  {
+    bool canInstall = false, released = false, ordinary = false, releaseOkay = true;
+    int calls = 0;
+    Action? invoke = null;
+    var keys = new HotKeyBinding((_, _) => { ordinary = true; return 0; },
+      _ => { if (releaseOkay) ordinary = false; return releaseOkay; });
+    using var owner = new GlobalHotKey(keys, signal =>
+    {
+      if (!canInstall) return null;
+      invoke = signal;
+      released = false;
+      return new ReleaseProbe(() => released = true);
+    });
+    owner.Pressed += () => ++calls;
+    Check(owner.TryRegister("Alt+C", out _), "new default accepted");
+    Check(!owner.EnableWinV(out _) && ordinary && owner.Current == "Alt+C", "rejected takeover preserves default");
+    canInstall = true;
+    releaseOkay = false;
+    Check(!owner.EnableWinV(out _) && released && ordinary, "unregister failure unhooks candidate");
+    releaseOkay = true;
+    Check(owner.EnableWinV(out _) && !ordinary && owner.Current == "Win+V", "exclusive Win+V takeover");
+    Check(!owner.TryRegister("F8", out _), "ordinary shortcut suspended");
+    invoke!();
+    await Task.Delay(60);
+    Check(calls == 1, "post activation to UI");
+    invoke!();
+    owner.DisableWinV();
+    Check(released && owner.TryRegister("Alt+C", out _) && ordinary, "restore default after disabling");
+    await Task.Delay(60);
+    Check(calls == 1, "ignore stale activation");
+    Check(owner.EnableWinV(out _), "can activate twice");
+    owner.Dispose();
+    Check(released && !ordinary && !owner.WinVActive && owner.Current == null, "exit releases all shortcuts");
+  }
+
+  private sealed class ReleaseProbe(Action release) : IDisposable
+  {
+    public void Dispose() => release();
   }
 
   private static async Task DispatcherOwnership()
@@ -158,7 +200,7 @@ internal static partial class Program
     Check(new FocusTarget(captured, () => 0).TextOnly, "plain EDIT has no image target");
     Check(captured.IsCaret && captured.Anchor != null && Native.GetWindowRect(editor, out var bounds) &&
       bounds.Bounds.Contains(captured.Anchor.Value), "fixture caret inside physical edit bounds");
-    var panel = PanelPlacement.GetBounds(new FocusTarget(captured, () => 0), 404, 536);
+    var panel = PanelPlacement.GetBounds(PanelPlacement.CapturePointer(), 404, 536, root);
     Check(panel.Width > 0 && panel.Height > 0, "physical monitor placement");
     Check(system.Matches(captured, true), "same GUI thread and editor");
     var recycled = new WindowIdentity(root, editor, pid, captured.ThreadId, captured.Birth + 1,

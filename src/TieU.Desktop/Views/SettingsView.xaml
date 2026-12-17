@@ -72,6 +72,8 @@
             <TextBlock Text="全局快捷键" VerticalAlignment="Center" />
           </DockPanel>
           <TextBlock x:Name="ShortcutHelp" Style="{StaticResource Hint}" />
+          <CheckBox x:Name="UseWinV" Content="用 Win+V 唤起贴友" Click="ToggleWinV" />
+          <TextBlock x:Name="WinVHelp" Style="{StaticResource Hint}" />
           <CheckBox x:Name="AutoPaste" Content="自动回贴到原输入框" Click="AdjustSwitch" />
           <TextBlock Style="{StaticResource Hint}" Text="无法确认目标时仅复制。固定面板后可连续回贴。" />
           <CheckBox x:Name="Startup" Content="登录 Windows 后在后台启动" Click="AdjustStartup" />

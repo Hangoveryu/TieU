@@ -13,17 +13,22 @@ public sealed class GlobalHotKey : IDisposable
   private readonly HwndSource source;
   private readonly Dispatcher dispatcher;
   private readonly HotKeyBinding binding;
+  private readonly Func<Action, IDisposable?> installWinV;
+  private IDisposable? winV;
+  private int generation;
   private bool disposed;
 
   public event Action? Pressed;
-  public string? Current => binding.Current;
+  public string? Current => winV != null ? "Win+V" : binding.Current;
+  public bool WinVActive => winV != null;
 
   public GlobalHotKey() : this(null) { }
 
   internal IntPtr Handle => source.Handle;
 
-  internal GlobalHotKey(HotKeyBinding? bindingOverride)
+  internal GlobalHotKey(HotKeyBinding? bindingOverride, Func<Action, IDisposable?>? install = null)
   {
+    installWinV = install ?? WinVShortcut.Start;
     dispatcher = Dispatcher.CurrentDispatcher;
     source = new HwndSource(new HwndSourceParameters("TieU.HotKey", 0, 0)
     {
@@ -45,7 +50,53 @@ public sealed class GlobalHotKey : IDisposable
       error = "快捷键服务已关闭";
       return false;
     }
+    if (WinVActive)
+    {
+      error = "请先关闭 Win+V 接管";
+      return false;
+    }
     return binding.Change(shortcut, out error);
+  }
+
+  public bool EnableWinV(out string error)
+  {
+    dispatcher.VerifyAccess();
+    error = "";
+    if (disposed) { error = "快捷键服务已关闭"; return false; }
+    if (WinVActive) return true;
+    int id = ++generation;
+    var listener = installWinV(() =>
+    {
+      ulong tick = Native.GetTickCount64();
+      var original = Native.GetForegroundWindow();
+      dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+      {
+        if (!disposed && generation == id && WinVActive && Native.GetTickCount64() - tick < 1000 &&
+            original == Native.GetForegroundWindow()) Pressed?.Invoke();
+      }));
+    });
+    if (listener == null)
+    {
+      error = "无法接管 Win+V，请检查系统限制或其他快捷键工具";
+      return false;
+    }
+    if (!binding.Deactivate())
+    {
+      listener.Dispose();
+      error = "未能释放原快捷键，已取消 Win+V 接管";
+      return false;
+    }
+    winV = listener;
+    return true;
+  }
+
+  public void DisableWinV()
+  {
+    dispatcher.VerifyAccess();
+    ++generation;
+    var listener = winV;
+    winV = null;
+    listener?.Dispose();
   }
 
   private int Register(int id, uint chord)
@@ -71,6 +122,7 @@ public sealed class GlobalHotKey : IDisposable
     dispatcher.VerifyAccess();
     if (disposed) return;
     disposed = true;
+    DisableWinV();
     binding.Release();
     source.RemoveHook(WindowMessage);
     source.Dispose();
@@ -87,7 +139,7 @@ public sealed class GlobalHotKey : IDisposable
 internal sealed class HotKeyBinding(Func<int, uint, int> acquire, Func<int, bool> release)
 {
   private const uint Alt = 1, Ctrl = 2, Shift = 4;
-  private const string Invalid = "请使用不影响输入的组合，例如 Ctrl+Shift+Z、Ctrl+Alt+K 或 F8。复制、粘贴和常用系统键已保留";
+  private const string Invalid = "请使用不影响输入的组合，例如 Alt+C、Ctrl+Alt+K 或 F8。复制、粘贴和常用系统键已保留";
   private readonly HashSet<int> reserved = new();
   private int nextId;
   private int active;
@@ -186,6 +238,15 @@ internal sealed class HotKeyBinding(Func<int, uint, int> acquire, Func<int, bool
 
   internal bool Matches(long id, long combination) => active != 0 && id == active &&
     (unchecked((uint)combination) & ~0x4000u) == chord;
+
+  internal bool Deactivate()
+  {
+    if (active != 0 && !release(active)) return false;
+    reserved.Remove(active);
+    active = 0;
+    Current = null;
+    return true;
+  }
 
   internal void Release()
   {

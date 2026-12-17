@@ -67,7 +67,7 @@ public partial class App : Application
       if (!_quiet || Interlocked.Exchange(ref _pending, 0) != 0) await _panel.OpenAsync(false);
       else
       {
-        if (_session.ShortcutError != null) _tray.Notify("快捷键不可用。点击托盘图标，在设置中更换组合键。");
+        if (_session.ShortcutError != null) _tray.Notify(_session.ShortcutError);
         _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => _panel?.WarmUp()));
       }
     }

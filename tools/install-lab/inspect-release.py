@@ -1,4 +1,4 @@
-"""Static TieU 2.0.0 release inspection. No PE loading, link resolution or extraction."""
+"""Static TieU release inspection. No PE loading, link resolution or extraction."""
 import hashlib
 import io
 import json
@@ -98,8 +98,9 @@ def main():
     for name, blob in files.items():
         require(str(root).encode("utf-8") not in blob and wide(str(root)) not in blob,
                 "absolute build path in " + name)
-    setup = "tieu-setup-2.0.0-x64.exe"
-    portable = "tieu-portable-2.0.0-x64.zip"
+    version = helpers["VERSION"]
+    setup = f"tieu-setup-{version}-x64.exe"
+    portable = f"tieu-portable-{version}-x64.zip"
     outputs = {name: read_file(release / name) for name in (setup, portable, "SHA256SUMS.txt")}
     require({name: digest(blob) for name, blob in outputs.items()} == known["packages"], "release changed")
     inspect_zip(outputs[portable], files)
