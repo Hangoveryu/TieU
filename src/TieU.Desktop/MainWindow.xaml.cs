@@ -269,6 +269,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     Search.Clear();
     Word = "";
     All.IsChecked = true;
+    History.SelectedIndex = -1;
     History.ItemsSource = null;
     _rows?.Dispose();
     _rows = null;

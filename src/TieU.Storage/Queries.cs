@@ -44,12 +44,45 @@ public sealed partial class ClipStore
     return ids.ToArray();
   }
 
-  public IReadOnlyList<ClipItem?> ReadPage(long[] order, int start, int limit, string term)
+  // 只在当前连接上复用无条件查询的 ID。正文和第一屏摘要每次重读。
+  private IReadOnlyList<long>? panelOrder;
+  private (long Changes, long Version) panelVersion;
+
+  internal (IReadOnlyList<ClipItem> first, IReadOnlyList<long> order) ReadPanel(ClipQuery query, int pageSize)
+  {
+    if (pageSize < 1 || pageSize >= 1000) throw new ArgumentOutOfRangeException(nameof(pageSize));
+    // 两次 SELECT 必须属于同一快照。在返回给面板前结束事务，不长期持有 WAL 读锁。
+    using var read = db.BeginTransaction(deferred: true);
+    var first = Find(query, pageSize + 1);
+    bool all = query.Filter == ClipFilter.All && string.IsNullOrEmpty(query.Text) &&
+      string.IsNullOrEmpty(query.Source) && query.Since == 0;
+    var version = all && first.Count > pageSize
+      ? (db.Number("SELECT total_changes()"), db.Number("PRAGMA data_version")) : default;
+    IReadOnlyList<long> order;
+    if (first.Count <= pageSize) order = Array.AsReadOnly(first.Select(row => row.Id).ToArray());
+    else if (all && panelOrder != null && panelVersion == version &&
+        first.Select(row => row.Id).SequenceEqual(panelOrder.Take(first.Count)))
+      order = panelOrder;
+    else order = Array.AsReadOnly(ReadOrder(query));
+    read.Commit();
+    if (all)
+    {
+      // 小库重读很快，大库最多保留 1 MiB 的 ID。已有面板引用的只读数组不原地修改。
+      panelOrder = order.Count is >= 8192 and <= 131072 ? order : null;
+      panelVersion = version;
+    }
+    return (first, order);
+  }
+
+  public IReadOnlyList<ClipItem?> ReadPage(long[] order, int start, int limit, string term) =>
+    ReadPage((IReadOnlyList<long>)order, start, limit, term);
+
+  internal IReadOnlyList<ClipItem?> ReadPage(IReadOnlyList<long> order, int start, int limit, string term)
   {
     if (order == null) throw new ArgumentNullException(nameof(order));
-    if (start < 0 || start > order.Length) throw new ArgumentOutOfRangeException(nameof(start));
+    if (start < 0 || start > order.Count) throw new ArgumentOutOfRangeException(nameof(start));
     if (limit < 1 || limit > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
-    int size = Math.Min(order.Length - start, limit);
+    int size = Math.Min(order.Count - start, limit);
     if (size == 0) return Array.Empty<ClipItem?>();
     var args = new List<(string key, object? value)>();
     string snippet = Snippet(term, args);

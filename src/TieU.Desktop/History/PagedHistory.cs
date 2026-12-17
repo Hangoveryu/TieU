@@ -25,20 +25,20 @@ internal sealed class PagedHistory : IList, IDisposable
   private readonly Queue<ClipRow> _images = new();
   private readonly CancellationTokenSource _lifetime = new();
   private readonly StoreQueue _store;
-  private readonly long[] _order;
+  private readonly IReadOnlyList<long> _order;
   private readonly string _term;
   private readonly Action<Exception> _failed;
   private readonly List<long> _selected;
   private readonly long _midnight = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
   public event Action? PageReady;
 
-  public int Count => _order.Length;
+  public int Count => _order.Count;
 
   // WPF keeps the selected object even after its container is recycled. An
   // evicted placeholder would never finish loading when the user scrolls back.
   public void KeepSelection(int index) => _selectionPage = index < 0 ? -1 : index / PageSize;
 
-  private PagedHistory(StoreQueue store, string term, List<long> selected, long[] order, Action<Exception> failed)
+  private PagedHistory(StoreQueue store, string term, List<long> selected, IReadOnlyList<long> order, Action<Exception> failed)
   {
     _store = store;
     _term = term;
@@ -50,12 +50,7 @@ internal sealed class PagedHistory : IList, IDisposable
   public static async Task<PagedHistory> OpenAsync(StoreQueue store, ClipQuery query, List<long> selected,
     Action<Exception> failed, CancellationToken token)
   {
-    var result = await store.Run(db =>
-    {
-      var first = db.Find(query, PageSize + 1);
-      long[] order = first.Count <= PageSize ? first.Select(row => row.Id).ToArray() : db.ReadOrder(query);
-      return (first, order);
-    }, token);
+    var result = await store.Run(db => db.ReadPanel(query, PageSize), token);
     token.ThrowIfCancellationRequested();
     var list = new PagedHistory(store, query.Text, selected, result.order, failed);
     if (list.Count > 0) list.Fill(list.Allocate(0), result.first, null);

@@ -41,6 +41,8 @@ public partial class MainWindow
     _loading = true;
     _selectedAtPress = 0;
     _debounce.Stop();
+    // 清空条件尽快恢复历史，同一次输入产生的文本变更仍可合并。
+    _debounce.Interval = TimeSpan.FromMilliseconds(Search.Text.Length == 0 ? 1 : 85);
     _debounce.Start();
     UpdateCommands();
   }
