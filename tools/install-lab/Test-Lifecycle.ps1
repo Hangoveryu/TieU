@@ -326,6 +326,13 @@ function Test-ProtectedTargets {
     [IO.Directory]::Delete($junction, $false)
   }
   [IO.Directory]::Delete($sink, $false)
+  Assert-NoRegistration
+  $registry.CreateSubKey($registration).Dispose()
+  Invoke-LabStep '拒绝接管既有空登记' 23
+  $empty = $registry.OpenSubKey($registration)
+  try { Assert-Lab ($null -ne $empty -and $empty.ValueCount -eq 0 -and $empty.SubKeyCount -eq 0) '原空登记未保留' }
+  finally { if ($empty) { $empty.Dispose() } }
+  $registry.DeleteSubKey($registration)
   New-LabText $failFlag $runId
   try { Invoke-LabStep '首次登记及快捷方式完成后注入故障' 26 }
   finally { Remove-LabText $failFlag $runId }

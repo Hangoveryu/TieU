@@ -33,6 +33,7 @@ internal sealed partial class InstallAgent
   private readonly Dictionary<string, string> payload;
   private readonly Stack<Action> rollback = new();
   private readonly Dictionary<string, string> cleanup = new();
+  private readonly Dictionary<string, (object Value, RegistryValueKind Kind)> registration = new();
   private string Executable => Path.Combine(target, ProgramName);
   private string Command => "\"" + Path.Combine(target, Uninstaller) + "\"";
 
@@ -107,15 +108,25 @@ internal sealed partial class InstallAgent
       (value == null ? null : Registry.CurrentUser.CreateSubKey(key));
     if (handle == null) return;
     object? before = handle.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-    if (Equals(before, value)) return;
     RegistryValueKind oldKind = before == null ? RegistryValueKind.None : handle.GetValueKind(name);
+    if (key == UninstallKey)
+    {
+      // Changes by another process between preflight and commit must not be lost.
+      if (registration.TryGetValue(name, out var saved)
+        ? saved.Kind != oldKind || !Equals(saved.Value, before)
+        : before != null) throw new Failure(23);
+    }
+    var kind = value == null ? RegistryValueKind.None :
+      value is int ? RegistryValueKind.DWord : RegistryValueKind.String;
+    if (Equals(before, value) && oldKind == kind) return;
     if (requireExact != null && (oldKind != RegistryValueKind.String || !Equals(before, requireExact))) return;
     if (value == null) handle.DeleteValue(name);
-    else handle.SetValue(name, value);
+    else handle.SetValue(name, value, kind);
     rollback.Push(() =>
     {
       using var restore = Registry.CurrentUser.OpenSubKey(key, true);
-      if (restore == null || !Equals(restore.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), value))
+      if (restore == null || !Equals(restore.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), value) ||
+          (value != null && restore.GetValueKind(name) != kind))
         throw new Failure(27);
       if (before == null) restore.DeleteValue(name, false);
       else restore.SetValue(name, before, oldKind);
@@ -133,7 +144,7 @@ internal sealed partial class InstallAgent
   {
     preserve = Directory.Exists(target);
     using var key = Registry.CurrentUser.OpenSubKey(UninstallKey);
-    if (key == null || (key.ValueCount == 0 && key.SubKeyCount == 0))
+    if (key == null)
     {
       if (uninstall) throw new Failure(23);
       if (preserve && Directory.EnumerateFileSystemEntries(target).Any()) throw new Failure(22);
@@ -145,6 +156,15 @@ internal sealed partial class InstallAgent
         !Version.TryParse(ReadString(UninstallKey, "DisplayVersion"), out var prior) || prior.Major != 2)
       throw new Failure(23);
     if (prior > Version.Parse(VersionText)) throw new Failure(25);
+    foreach (string name in RegistrationNames)
+    {
+      if (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not { } value) continue;
+      var kind = key.GetValueKind(name);
+      var expected = name is "NoModify" or "NoRepair" or "EstimatedSize" or "PreserveDirectory"
+        ? RegistryValueKind.DWord : RegistryValueKind.String;
+      if (kind != expected) throw new Failure(23);
+      registration.Add(name, (value, kind));
+    }
     preserve = !Equals(key.GetValue("PreserveDirectory"), 0);
     string marker = Path.Combine(target, Marker);
     string checksum = ReadString(UninstallKey, "ManifestSHA256") ?? "";
