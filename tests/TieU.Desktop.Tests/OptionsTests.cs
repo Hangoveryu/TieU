@@ -26,6 +26,19 @@ internal static partial class Program
     Check(custom.Shortcut == "Ctrl+Alt+K" && !custom.UseWinV, "preserve custom key and require explicit opt-in");
     await data.Execute(db => { db.SetSetting("shortcut", "Alt+C"); db.SetSetting("use_win_v", "0"); });
     await Click(panel.SettingsButton);
+    Check(custom.WindowPaste && prefs.WindowPaste && settings.WindowPaste.IsChecked == true &&
+      settings.WindowPaste.IsEnabled, "window compatibility enabled by default");
+    await Click(settings.WindowPaste);
+    Check(!prefs.WindowPaste && !(await data.Run(Preferences.Read)).WindowPaste,
+      "disable window compatibility independently");
+    await Click(settings.AutoPaste);
+    Check(!prefs.AutoPaste && !settings.WindowPaste.IsEnabled, "disable window switch when copy only");
+    await Click(settings.AutoPaste);
+    Check(prefs.AutoPaste && settings.WindowPaste.IsEnabled && settings.WindowPaste.IsChecked == false,
+      "restore strict choice when switching back");
+    await Click(settings.WindowPaste);
+    Check(prefs.WindowPaste && (await data.Run(Preferences.Read)).WindowPaste,
+      "persist enabled window compatibility");
     await Click(settings.PrivacyTab);
     using (var hold = new ManualResetEventSlim())
     {
@@ -84,12 +97,13 @@ internal static partial class Program
       }
     }
     await data.Execute(db => db.SetSetting("retention_days", "5"));
-    foreach (string flag in new[] { "source", "images", "paste", "protect" })
+    string[] flags = { "source", "images", "paste", "window_paste", "protect" };
+    foreach (string flag in flags)
       await data.Execute(db => db.SetSetting(flag, "damaged"));
     var invalidFlags = await data.Run(Preferences.Read);
     Check(!invalidFlags.RememberSource && !invalidFlags.CaptureImages &&
-      !invalidFlags.AutoPaste && invalidFlags.ProtectSecrets, "damaged flags fail closed");
-    foreach (string flag in new[] { "source", "images", "paste", "protect" })
+      !invalidFlags.AutoPaste && !invalidFlags.WindowPaste && invalidFlags.ProtectSecrets, "damaged flags fail closed");
+    foreach (string flag in flags)
       await data.Execute(db => db.SetSetting(flag, "1"));
     // Overlapping sleep and lock notifications must not reactivate capture out of order.
     foreach (bool first in new[] { true, false })

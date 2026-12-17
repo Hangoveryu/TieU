@@ -182,7 +182,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
       var pointer = PanelPlacement.CapturePointer();
       if (!captureTarget) _session.Focus.Cancel();
       var original = captureTarget ? GetForegroundWindow() : IntPtr.Zero;
-      var target = captureTarget ? await _session.Focus.CaptureAsync() : null;
+      var target = captureTarget ? await _session.Focus.CaptureAsync(Prefs.AutoPaste && Prefs.WindowPaste) : null;
       if (generation != _generation || _released) return;
       // A slow UIA provider must not open over a different window the user just activated.
       if (captureTarget && (original != GetForegroundWindow() || (target != null && target.Window != original)))
@@ -333,17 +333,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _destinationState = state;
     string label = _target == null ? "" : ClipRow.DisplayName(_target.ProcessName);
     if (label == "") label = "原输入框";
-    string target = send ? "回贴到 " + label : "仅复制";
+    bool windowOnly = send && _target?.WindowOnly == true;
+    string target = !send ? "仅复制" : (windowOnly ? "粘贴到窗口 · " : "回贴到 ") + label;
     Destination.Text = target;
     CopyButton.Visibility = send ? Visibility.Visible : Visibility.Collapsed;
     Destination.SetResourceReference(ForegroundProperty, send ? "AccentInk" : "Secondary");
-    Destination.ToolTip = send ? "按 Enter 或单击记录，" + target :
+    Destination.ToolTip = windowOnly ? "兼容粘贴到 " + label + "，由原窗口决定哪个输入框接收。Ctrl+C 可仅复制。" :
+      send ? "按 Enter 或单击记录，" + target :
       textOnly ? "原输入框只接受文字，图片将复制到剪贴板" :
       Prefs.AutoPaste ? "先点选需要输入的位置，再用快捷键唤起贴友" : "已在设置中关闭自动回贴";
     TargetGlyph.Kind = send ? "ArrowReply" : "Clipboard";
-    DefaultAction.Text = send ? "回贴" : "复制";
+    DefaultAction.Text = windowOnly ? "粘贴" : send ? "回贴" : "复制";
     AutomationProperties.SetName(Commit, send ? target : "复制选中内容");
-    Preview.SetTarget(send, target, textOnly);
+    Preview.SetTarget(send, target, textOnly, windowOnly);
   }
 
   private void EnterRow(object sender, MouseEventArgs e)

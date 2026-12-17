@@ -28,10 +28,10 @@ public partial class PreviewView : UserControl
   public PreviewView() => InitializeComponent();
   internal void Setup(MainWindow parent) => _parent = parent;
 
-  internal void SetTarget(bool paste, string target, bool textOnly)
+  internal void SetTarget(bool paste, string target, bool textOnly, bool windowOnly)
   {
     Place.Text = paste ? target : textOnly ? "原输入框只接受文字" : "仅写入剪贴板";
-    Default.Content = paste ? "回贴" : "复制";
+    Default.Content = windowOnly ? "粘贴" : paste ? "回贴" : "复制";
     Copy.Visibility = paste ? Visibility.Visible : Visibility.Collapsed;
   }
 

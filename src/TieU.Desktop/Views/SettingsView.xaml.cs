@@ -53,6 +53,8 @@ public partial class SettingsView : UserControl
   internal void RefreshState()
   {
     AutoPaste.IsChecked = Prefs.AutoPaste;
+    WindowPaste.IsEnabled = Prefs.AutoPaste;
+    WindowPaste.IsChecked = Prefs.WindowPaste;
     Source.IsChecked = Prefs.RememberSource;
     Images.IsChecked = Prefs.CaptureImages;
     Protection.IsChecked = Prefs.ProtectSecrets;
@@ -76,9 +78,10 @@ public partial class SettingsView : UserControl
       : "开启后替代系统剪贴板面板，不改变 Windows 历史记录设置。";
     Shortcut.IsEnabled = !_binding && !active;
     Shortcut.Content = _listening ? "请按组合键…" : active ? "Win+V" : Prefs.Shortcut;
-    ShortcutHelp.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+    ShortcutHelp.Visibility = !active && (_listening || _session.ShortcutError != null)
+      ? Visibility.Visible : Visibility.Collapsed;
     ShortcutHelp.Text = _listening ? "按 Esc 取消。可用 Ctrl+Alt+K 或 F8 等。" :
-      _session.ShortcutError ?? "点击右侧按键即可更改。";
+      _session.ShortcutError ?? "";
     ShortcutHelp.SetResourceReference(ForegroundProperty, !_listening && _session.ShortcutError != null ? "Danger" : "Muted");
     SaveNames.IsEnabled = Excluded.Text != Prefs.Excluded;
     var startup = _session.Startup.Read();
@@ -148,7 +151,8 @@ public partial class SettingsView : UserControl
   {
     bool enabled = ((CheckBox)sender).IsChecked == true;
     string key = sender == Motion ? "motion" : sender == Protection ? "protect" :
-      sender == Source ? "source" : sender == Images ? "images" : "paste";
+      sender == Source ? "source" : sender == Images ? "images" :
+      sender == WindowPaste ? "window_paste" : "paste";
     await SetAsync(key, enabled ? "1" : "0", () =>
     {
       if (sender == Motion) Prefs.Motion = enabled;
@@ -157,10 +161,11 @@ public partial class SettingsView : UserControl
       else if (sender == Images) Prefs.CaptureImages = enabled;
       else
       {
-        Prefs.AutoPaste = enabled;
+        if (sender == WindowPaste) Prefs.WindowPaste = enabled;
+        else Prefs.AutoPaste = enabled;
         if (!enabled) _session.Focus.Cancel();
       }
-    }, sender != Motion && sender != AutoPaste);
+    }, sender == Protection || sender == Source || sender == Images);
   }
 
   private async void PauseClick(object sender, RoutedEventArgs e) =>
@@ -431,7 +436,7 @@ public partial class SettingsView : UserControl
     Line("Alt + 1 … 9", "快选前九项，松开 Alt 执行");
     Line("F5", "更新当前列表");
     Group("复用与管理");
-    Line("Enter", "回贴，目标不可用时仅复制");
+    Line("Enter", "粘贴，目标不可用时仅复制");
     Line("Ctrl + C", "仅复制选中内容");
     Line("F2", "预览，临时编辑或保存图片");
     Line("Ctrl + M", "依次选取文字，Enter 合并");

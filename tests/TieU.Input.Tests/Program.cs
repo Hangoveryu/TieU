@@ -36,6 +36,7 @@ internal static partial class Program
     await CaptureRules();
     await PasteRules();
     await AutomationRules();
+    await WindowPasteRules();
     await InspectionBudget();
     Console.WriteLine($"PASS managed tests={passed}");
   }

@@ -121,7 +121,9 @@ public partial class MainWindow
     _interacted = true;
     History.SelectedIndex = row.Index;
     var menu = CreateMenu(anchor, mouse);
-    if (CanSend(row.IsImage)) AddAction(menu, "回贴到输入框", "ArrowReply", () => CommitAsync(item.Id), "Enter");
+    if (CanSend(row.IsImage))
+      AddAction(menu, _target?.WindowOnly == true ? "粘贴到原窗口" : "回贴到输入框",
+        "ArrowReply", () => CommitAsync(item.Id), "Enter");
     AddAction(menu, "仅复制", "Copy", () => CommitAsync(item.Id, copyOnly: true), "Ctrl+C");
     AddAction(menu, item.Kind == ClipKind.Image ? "预览图片" : "预览与编辑", "Eye", () => PreviewAsync(item.Id), "F2");
     if (item.Kind != ClipKind.Image)
@@ -349,6 +351,7 @@ public partial class MainWindow
         PasteOutcome.ModifiersHeld => "组合键尚未松开，已改为仅复制",
         null when textOnly => "原输入框只接受文字，图片已复制",
         null => "已复制到剪贴板",
+        _ when target?.WindowOnly == true => "未能确认原窗口的焦点，已改为仅复制",
         _ => "无法确认原输入框，已改为仅复制"
       });
     }

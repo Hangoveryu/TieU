@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Drawing" />
+    <Reference Include="Accessibility" />
     <Reference Include="UIAutomationClient" />
     <Reference Include="UIAutomationTypes" />
     <InternalsVisibleTo Include="TieU.Input.Tests" />

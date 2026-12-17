@@ -8,7 +8,7 @@ using TieU.Input;
 
 namespace TieU.Input.Tests;
 
-// Read-only. The parent passes the new test browser or blank Word PID.
+// Read-only. The parent passes the PID of an explicitly selected editor host.
 // Never reads or writes a clipboard and never sends input.
 internal static partial class Program
 {
@@ -20,7 +20,8 @@ internal static partial class Program
         pid == 0) return 2;
     using var process = Process.GetProcessById((int)pid);
     bool word = process.ProcessName.Equals("WINWORD", StringComparison.OrdinalIgnoreCase);
-    if (!word && process.ProcessName is not ("chrome" or "msedge")) return 3;
+    bool client = process.ProcessName.ToLowerInvariant() is "steamwebhelper" or "steam" or "youku";
+    if (!word && !client && process.ProcessName is not ("chrome" or "msedge")) return 3;
     int result = 1;
     var dispatcher = Dispatcher.CurrentDispatcher;
     dispatcher.BeginInvoke(new Action(async () =>
@@ -28,7 +29,8 @@ internal static partial class Program
       try
       {
         var safety = new ProbeFocusSystem(pid);
-        using var coordinator = new FocusCoordinator(safety, new EditorInspector(), Task.Delay, dispatcher);
+        using var coordinator = new FocusCoordinator(safety, new EditorInspector(), Task.Delay, dispatcher,
+          EditorInspector.WindowProbe());
         using var inspector = new EditorInspector();
         coordinator.WarmUp();
         inspector.WarmUp();
@@ -49,12 +51,22 @@ internal static partial class Program
         {
           var request = await Task.Run(Console.ReadLine);
           if (request == "done") { result = 0; return; }
-          if (request is not ("capture" or "compare" or "traits" or "check")) return;
+          if (request == "dwell") { await Task.Delay(450); continue; }
+          if (request is not ("capture" or "compare" or "traits" or "check" or "role" or "handoff")) return;
           if (active == IntPtr.Zero)
             for (int retry = 0; retry < 25 && !Ours(); retry++) await Task.Delay(40);
           if (!Ours()) { Console.WriteLine("lost"); return; }
           var timer = Stopwatch.StartNew();
-          if (request == "traits")
+          if (request == "role")
+          {
+            var identity = safety.Capture();
+            if (identity == null || identity.Kind != EditorKind.Automation) return;
+            var match = await Task.Run(() => WindowEditor.FocusedRole(identity.Focus));
+            if (!Ours()) return;
+            var raw = await inspector.InspectAsync(identity.WithCompatibility(), 1200, CancellationToken.None);
+            Console.WriteLine($"role {timer.Elapsed.TotalMilliseconds:F2} {identity.Chromium} {match} result={raw?.Trusted} host={raw?.WindowOnly}");
+          }
+          else if (request == "traits")
           {
             string traits = await Task.Run(() => EditorTraits(pid));
             if (!Ours()) return;
@@ -62,16 +74,37 @@ internal static partial class Program
           }
           else if (request == "capture")
           {
-            saved = await coordinator.CaptureAsync();
+            saved = await coordinator.CaptureAsync(allowWindowPaste: true);
             if (!Ours() || saved?.Window != active || saved.Identity.ProcessId != pid)
             { Console.WriteLine("lost"); return; }
             var rect = saved.Anchor.GetValueOrDefault();
             Console.WriteLine(FormattableString.Invariant(
-              $"capture {timer.Elapsed.TotalMilliseconds:F2} {saved.CanPaste} {saved.IsCaret} {rect.Width} {rect.Height} {saved.Identity.Kind} {saved.TextOnly}"));
+              $"capture {timer.Elapsed.TotalMilliseconds:F2} {saved.CanPaste} {saved.IsCaret} {rect.Width} {rect.Height} {saved.Identity.Kind} {saved.TextOnly} {saved.WindowOnly}"));
+          }
+          else if (request == "handoff" && client)
+          {
+            if (saved?.CanPaste != true || !Ours()) { Console.WriteLine("handoff unavailable"); continue; }
+            var panel = new System.Windows.Window
+            {
+              Title = "TieU · 仅验证窗口焦点", Width = 310, Height = 100, ShowInTaskbar = false,
+              Content = new System.Windows.Controls.TextBlock { Text = "焦点验证，不读取剪贴板，不粘贴" }
+            };
+            try
+            {
+              panel.Show();
+              safety.Panel = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
+              await Task.Delay(350);
+              if (!panel.IsActive || Native.GetForegroundWindow() != safety.Panel)
+              { Console.WriteLine("handoff inactive"); return; }
+              var outcome = await coordinator.TryPasteAsync(saved, 1, () => !process.HasExited &&
+                (Ours() || Native.GetForegroundWindow() == safety.Panel));
+              Console.WriteLine($"handoff {outcome} original={Ours()}");
+            }
+            finally { safety.Panel = IntPtr.Zero; panel.Close(); }
           }
           else if (request == "check")
           {
-            if (saved == null || (!word && !saved.Identity.Chromium)) return;
+            if (saved == null || (!word && !client && !saved.Identity.Chromium)) return;
             var outcome = await coordinator.TryPasteAsync(saved, 1, Ours);
             if (!Ours()) { Console.WriteLine("lost"); return; }
             Console.WriteLine(FormattableString.Invariant(
@@ -95,8 +128,8 @@ internal static partial class Program
     return result;
   }
 
-  // The real coordinator runs all checks. The boundary cannot activate, inspect
-  // a clipboard, send a key or dispatch a paste message, even on test failure.
+  // Only handoff can restore a known host from our own active panel. Clipboard
+  // and dispatch are stubs even during that test and on all failure paths.
   private sealed class ProbeFocusSystem(uint pid) : IFocusSystem
   {
     private readonly WindowsFocusSystem native = new();
@@ -112,7 +145,9 @@ internal static partial class Program
     public ActiveWindow Foreground(WindowIdentity window) => native.Foreground(window);
     public RestoredFocus ReadFocus(WindowIdentity window) => native.ReadFocus(window);
     public bool Matches(WindowIdentity window, bool requireFocus) => native.Matches(window, requireFocus);
-    public bool Activate(WindowIdentity window) => false;
+    public IntPtr Panel { get; set; }
+    public bool Activate(WindowIdentity window) => Panel != IntPtr.Zero && Native.GetForegroundWindow() == Panel &&
+      window.ProcessId == pid && native.Activate(window);
     public PasteOutcome Send(WindowIdentity window, uint sequence, uint timeoutMs) => PasteOutcome.Sent;
   }
 

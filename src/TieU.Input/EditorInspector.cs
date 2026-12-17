@@ -20,6 +20,15 @@ internal sealed class EditorInspector : IEditorInspector
   internal EditorInspector() : this(Inspect) { }
   internal EditorInspector(Func<WindowIdentity?, EditorEvidence?> inspect) => this.inspect = inspect;
 
+  // A slow UIA tree build must not monopolize the lightweight Win32 focus check.
+  internal static EditorInspector WindowProbe() => new(target =>
+  {
+    if (target == null || !target.AllowWindow || Native.GetForegroundWindow() != target.Root) return null;
+    var role = WindowEditor.FocusedRole(target.Focus);
+    if (role != WindowEditor.Match.Text) return null;
+    return WindowEditor.ForWindow(role);
+  });
+
   public void WarmUp() => initializing ??= Start(null);
 
   public async Task<EditorEvidence?> InspectAsync(WindowIdentity target, int budgetMs, CancellationToken cancellation)
@@ -37,10 +46,13 @@ internal sealed class EditorInspector : IEditorInspector
           cancellation.IsCancellationRequested) return null;
     }
     var task = Start(target);
-    if (task == null) return null;
+    if (task == null) return target.AllowWindow && !disposed ? EditorEvidence.ProviderBusy : null;
     await Task.WhenAny(task, limit);
-    if (!task.IsCompleted || disposed || cancellation.IsCancellationRequested || clock.ElapsedMilliseconds >= budgetMs)
-      return null;
+    if (disposed || cancellation.IsCancellationRequested) return null;
+    // A completed rejection, even a late one, must never become a request
+    // to retry with less information. The coordinator owns the final deadline.
+    if (!task.IsCompleted) return target.AllowWindow ? EditorEvidence.ProviderBusy : null;
+    if (clock.ElapsedMilliseconds >= budgetMs) return null;
     return await task;
   }
 
@@ -57,6 +69,7 @@ internal sealed class EditorInspector : IEditorInspector
         catch (Exception) { /* 目标关闭、拒绝访问、COM 提供程序出错均降级为仅复制。 */ }
         finally
         {
+          if (evidence == EditorEvidence.Rejected) source?.Deny();
           Interlocked.Exchange(ref busy, 0);
           completion.TrySetResult(evidence);
         }
@@ -98,18 +111,25 @@ internal sealed class EditorInspector : IEditorInspector
     if (Native.GetForegroundWindow() != target.Root) return null;
     AutomationElement? element;
     using (Properties().Activate()) element = AutomationElement.FocusedElement;
-    if (element == null) return null;
+    if (element == null)
+    {
+      if (!target.AllowWindow) return null;
+      var match = WindowEditor.FocusedRole(target.Focus);
+      return match == WindowEditor.Match.Text ? WindowEditor.ForWindow(match) : null;
+    }
     object Read(AutomationProperty property) => element.GetCachedPropertyValue(property, true);
     if (Read(AutomationElement.ProcessIdProperty) is not int pid || pid != target.ProcessId ||
         Read(AutomationElement.ControlTypeProperty) is not ControlType kind) return null;
-    bool browser = target.Name.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
-      target.Name.Equals("msedge", StringComparison.OrdinalIgnoreCase);
-    bool webGroup = target.Chromium && browser && kind == ControlType.Group;
-    if (kind != ControlType.Edit && kind != ControlType.Document && !webGroup) return null;
+    bool webGroup = target.Chromium && kind == ControlType.Group;
+    bool container = kind == ControlType.Custom || kind == ControlType.Pane || kind == ControlType.Window;
+    if (kind != ControlType.Edit && kind != ControlType.Document && !webGroup && !container) return null;
     if (Read(AutomationElement.NativeWindowHandleProperty) is int handle && handle != 0 &&
         Native.GetAncestor(new IntPtr(handle), Native.ParentRoot) != target.Root) return null;
     if (Read(AutomationElement.ClassNameProperty) is string className && WindowsFocusSystem.LooksLikeTerminal(className))
-      return null;
+      return EditorEvidence.Rejected;
+    if (Read(AutomationElement.IsPasswordProperty) is true ||
+        Read(AutomationElement.IsEnabledProperty) is false ||
+        Read(AutomationElement.IsOffscreenProperty) is true) return EditorEvidence.Rejected;
 
     Rectangle? anchor = null;
     if (Read(AutomationElement.BoundingRectangleProperty) is System.Windows.Rect r &&
@@ -127,8 +147,20 @@ internal sealed class EditorInspector : IEditorInspector
       Read(AutomationElement.IsPasswordProperty) is false &&
       Read(AutomationElement.HasKeyboardFocusProperty) is true;
     object readOnly = Read(ValuePattern.IsReadOnlyProperty);
+    bool documentShell = kind == ControlType.Document &&
+      Read(AutomationElement.HasKeyboardFocusProperty) is false;
+    if (!documentShell && readOnly is true) return EditorEvidence.Rejected;
+    if (container || documentShell)
+    {
+      // Some renderers report the outer read-only document, not the actual
+      // focused edit. An inner focused text role can disambiguate that case.
+      if (!target.AllowWindow) return null;
+      var role = WindowEditor.FocusedRole(target.Focus);
+      return WindowEditor.ForHost(kind.Id, element.GetRuntimeId(), role, documentShell,
+        safe, readOnly is true, anchor);
+    }
     TextPattern? pattern = null;
-    if (safe && readOnly is not true && (browser || readOnly is not bool) &&
+    if (safe && readOnly is not true && (webGroup || (target.Chromium && !target.Embedded) || readOnly is not bool) &&
         element.TryGetCurrentPattern(TextPattern.Pattern, out var available))
       pattern = available as TextPattern;
     bool patternWritable = pattern != null && (webGroup || readOnly is not bool) &&
@@ -137,7 +169,14 @@ internal sealed class EditorInspector : IEditorInspector
     Rectangle? caret = writable && anchor.HasValue && pattern != null ? CaretOf(pattern, anchor.Value) : null;
     // Chromium exposes a contenteditable surface as Group. A focusable group
     // by itself is not a text input. Require both editable text and a caret.
-    if (webGroup && (!patternWritable || !caret.HasValue)) return null;
+    if (webGroup && (!patternWritable || !caret.HasValue)) return EditorEvidence.Rejected;
+    if (target.AllowWindow && kind == ControlType.Edit && safe && readOnly is not true &&
+        (!writable || anchor == null) && (pattern == null || patternWritable || readOnly is false))
+    {
+      var role = WindowEditor.FocusedRole(target.Focus);
+      if (role == WindowEditor.Match.Text)
+        return WindowEditor.ForHost(kind.Id, element.GetRuntimeId(), role, false, true, false, anchor);
+    }
     int[] identity = element.GetRuntimeId() ?? Array.Empty<int>();
     // 浏览器内多个编辑器可共用同一 HWND，探测过程中也可能切换标签或元素。
     var latest = AutomationElement.FocusedElement;

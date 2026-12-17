@@ -4,7 +4,9 @@
 
 [下载 Windows 安装包](https://github.com/Hangoveryu/TieU/releases/download/v2.0.1/tieu-setup-2.0.1-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.0.1/tieu-portable-2.0.1-x64.zip) · [版本与校验文件](https://github.com/Hangoveryu/TieU/releases/tag/v2.0.1)
 
-[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [2.0.1 更新说明](docs/版本更新.md) · [验证与限制](docs/2.0.1验收.md) · [性能对照](docs/新旧性能对比.md)
+上方下载为稳定版 2.0.1。本分支的 2.0.2 开发版在「设置 → 常规」新增「兼容粘贴到原窗口」。显示「粘贴到窗口」时由原应用决定输入位置，可关闭此选项或按 Ctrl+C 仅复制。
+
+[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.0.1 验证与限制](docs/2.0.1验收.md) · [性能对照](docs/新旧性能对比.md)
 
 <img src="docs/screens/list.png" width="350" alt="浅色面板中的置顶内容、截图与最近文字"> <img src="docs/screens/night.png" width="350" alt="深色面板，选中一幅截图">
 

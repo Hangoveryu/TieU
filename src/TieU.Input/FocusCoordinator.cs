@@ -18,6 +18,7 @@ public sealed class FocusCoordinator : IDisposable
   private readonly Func<int, Task> pause;
   private readonly IFocusSystem system;
   private readonly IEditorInspector inspector;
+  private readonly IEditorInspector windowProbe;
   private CancellationTokenSource? session;
   private FocusTarget? current;
   private IDisposable? watch;
@@ -26,12 +27,15 @@ public sealed class FocusCoordinator : IDisposable
 
   public event Action? TargetInvalidated;
 
-  public FocusCoordinator() : this(new WindowsFocusSystem(), new EditorInspector(), Task.Delay, Dispatcher.CurrentDispatcher) { }
+  public FocusCoordinator() : this(new WindowsFocusSystem(), new EditorInspector(), Task.Delay,
+    Dispatcher.CurrentDispatcher, EditorInspector.WindowProbe()) { }
 
-  internal FocusCoordinator(IFocusSystem system, IEditorInspector inspector, Func<int, Task> pause, Dispatcher? dispatcher = null)
+  internal FocusCoordinator(IFocusSystem system, IEditorInspector inspector, Func<int, Task> pause,
+    Dispatcher? dispatcher = null, IEditorInspector? windowProbe = null)
   {
     this.system = system;
     this.inspector = inspector;
+    this.windowProbe = windowProbe ?? inspector;
     this.pause = pause;
     this.dispatcher = dispatcher;
     owner = new OwnerThread(dispatcher);
@@ -49,7 +53,7 @@ public sealed class FocusCoordinator : IDisposable
     if (!disposed) inspector.WarmUp();
   }
 
-  public async Task<FocusTarget?> CaptureAsync()
+  public async Task<FocusTarget?> CaptureAsync(bool allowWindowPaste = false)
   {
     dispatcher?.VerifyAccess();
     Cancel();
@@ -57,6 +61,8 @@ public sealed class FocusCoordinator : IDisposable
     long deadline = system.Now + CaptureBudgetMs;
     var identity = system.Capture();
     if (identity == null) return null;
+    if (allowWindowPaste && identity.Kind == EditorKind.Automation && (!identity.Chromium || identity.Embedded))
+      identity = identity.WithCompatibility();
     var target = new FocusTarget(identity, () => system.Now);
     current = target;
     if (identity.Kind == EditorKind.None) return target;
@@ -92,14 +98,23 @@ public sealed class FocusCoordinator : IDisposable
         await owner;
         if (token.IsCancellationRequested || current != target) return null;
       }
-      if (system.Now >= deadline || evidence == null) return LocationOnly(target);
-      if (target.Anchor == null) target.Anchor = evidence.Bounds;
-      if (!evidence.Trusted) return LocationOnly(target);
-      if (!identity.IsCaret && evidence.Caret.HasValue) target.Anchor = evidence.Caret;
-      target.Evidence = evidence;
+      if (evidence == EditorEvidence.ProviderBusy && identity.AllowWindow)
+      {
+        // The panel never waits indefinitely for a renderer. This marks the
+        // original window as a candidate, not permission to send to it.
+        target.AwaitingWindow = true;
+      }
+      else
+      {
+        if (system.Now >= deadline || evidence == null) return LocationOnly(target);
+        if (target.Anchor == null) target.Anchor = evidence.Bounds;
+        if (!evidence.Trusted || (evidence.WindowOnly && !identity.AllowWindow)) return LocationOnly(target);
+        if (!identity.IsCaret && evidence.Caret.HasValue) target.Anchor = evidence.Caret;
+        target.Evidence = evidence;
+      }
     }
     if (current != target || token.IsCancellationRequested) return null;
-    if (system.Foreground(identity) != ActiveWindow.Target || !system.Matches(identity, true))
+    if (identity.Denied || system.Foreground(identity) != ActiveWindow.Target || !system.Matches(identity, true))
       return LocationOnly(target);
     if (current != target || token.IsCancellationRequested) return null;
     Refresh(target);
@@ -126,17 +141,18 @@ public sealed class FocusCoordinator : IDisposable
       }
       return outcome;
     }
-    finally { posting = false; }
+    finally { target.Identity.Restoring = false; posting = false; }
   }
 
   private async Task<PasteOutcome> CommitAsync(FocusTarget target, uint sequence, Func<bool> valid, CancellationToken token)
   {
     var window = target.Identity;
-    long deadline = system.Now + PasteBudgetMs;
+    long deadline = system.Now + (target.WindowOnly ? 640 : PasteBudgetMs);
     PasteOutcome? Guard(bool requireTarget)
     {
       if (token.IsCancellationRequested || current != target) return PasteOutcome.Cancelled;
       if (!valid() || token.IsCancellationRequested) return PasteOutcome.Cancelled;
+      if (window.Denied) return PasteOutcome.Blocked;
       if (!target.CanPaste || system.Now >= deadline) return PasteOutcome.TimedOut;
       if (sequence == 0 || sequence != system.ClipboardSequence) return PasteOutcome.ClipboardChanged;
       var front = system.Foreground(window);
@@ -158,8 +174,10 @@ public sealed class FocusCoordinator : IDisposable
 
     if (!system.Matches(window, false)) return PasteOutcome.TargetChanged;
     if (Guard(false) is PasteOutcome invalid) return invalid;
-    if (system.Foreground(window) == ActiveWindow.Self)
+    bool returning = system.Foreground(window) == ActiveWindow.Self;
+    if (returning)
     {
+      window.Restoring = true;
       if (!system.Activate(window)) return PasteOutcome.Blocked;
       long activationLimit = Math.Min(deadline, system.Now + 120);
       while (true)
@@ -172,19 +190,30 @@ public sealed class FocusCoordinator : IDisposable
           if (focus == RestoredFocus.Different) return PasteOutcome.TargetChanged;
           if (focus == RestoredFocus.Exact) break;
         }
-        // 跨线程激活已生效时，原输入框可能还没收到 WM_SETFOCUS。只在焦点为空时短等。
+        // A renderer may focus the root briefly before its child. Only wait
+        // for an empty focus or that exact root, never another input control.
         await pause(8);
         await owner;
       }
+      window.Restoring = false;
     }
 
     if (Guard(true) is PasteOutcome foreground) return foreground;
+    // A custom renderer may receive WM_ACTIVATE before it returns keyboard
+    // focus to its document. Never send a second key if the first is ignored.
+    if (returning && target.WindowOnly)
+    {
+      await pause(60);
+      await owner;
+      if (Guard(true) is PasteOutcome moved) return moved;
+      if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
+    }
     if (window.Kind == EditorKind.Automation)
     {
       // A browser can acknowledge focus before its UIA provider has published a
       // move to a sibling editor or a read-only/password change. Recheck after
       // the observed update interval. Both readings must agree.
-      int readings = window.Chromium ? 2 : 1;
+      int readings = window.Chromium && !target.WindowOnly ? 2 : 1;
       for (int i = 0; i < readings; i++)
       {
         if (i > 0)
@@ -194,11 +223,21 @@ public sealed class FocusCoordinator : IDisposable
           await owner;
           if (Guard(true) is PasteOutcome interrupted) return interrupted;
         }
-        int budget = (int)Math.Min(window.Chromium && i > 0 ? 155 : 90, Math.Max(0, deadline - system.Now));
-        var live = await inspector.InspectAsync(window, budget, token);
+        int budget = (int)Math.Min(target.WindowOnly ? 480 : window.Chromium && i > 0 ? 155 : 90,
+          Math.Max(0, deadline - system.Now));
+        var probe = target.AwaitingWindow || target.Evidence?.RoleOnly == true ? windowProbe : inspector;
+        var live = await probe.InspectAsync(window, budget, token);
         await owner;
         if (Guard(true) is PasteOutcome stale) return stale;
-        if (target.Evidence?.Identifies(live) != true) return PasteOutcome.TargetChanged;
+        if (target.AwaitingWindow)
+        {
+          // A late first lookup never authorizes dispatch by itself. Require
+          // a fresh positive result from the restored host before sending.
+          if (live is not { Trusted: true, RoleOnly: true }) return PasteOutcome.TargetChanged;
+          target.Evidence = live;
+          target.AwaitingWindow = false;
+        }
+        else if (target.Evidence?.Identifies(live) != true) return PasteOutcome.TargetChanged;
       }
     }
     if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
@@ -213,8 +252,10 @@ public sealed class FocusCoordinator : IDisposable
 
   private void Refresh(FocusTarget target)
   {
-    target.Refresh(system.Now + LifetimeMs);
+    int lifetime = target.WindowOnly ? 30000 : LifetimeMs;
+    target.Refresh(system.Now + lifetime);
     expiry?.Stop();
+    if (expiry != null) expiry.Interval = TimeSpan.FromMilliseconds(lifetime);
     expiry?.Start();
   }
 
@@ -267,6 +308,7 @@ public sealed class FocusCoordinator : IDisposable
     Cancel();
     if (expiry != null) expiry.Tick -= Expired;
     inspector.Dispose();
+    if (!ReferenceEquals(windowProbe, inspector)) windowProbe.Dispose();
     TargetInvalidated = null;
   }
 

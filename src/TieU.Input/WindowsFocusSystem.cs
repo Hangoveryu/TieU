@@ -82,8 +82,14 @@ internal sealed class WindowsFocusSystem : IFocusSystem
     string rootClass = ClassOf(root);
     if (IsExcluded(name, rootClass) || IsExcluded(name, kind)) return Make(EditorKind.None);
     if (!IsNativeEditor(kind))
+    {
+      bool chromium = IsChromiumSurface(rootClass) || IsChromiumSurface(kind);
+      // Browsers already expose stable UIA identifiers for individual text fields.
+      bool embedded = chromium && !name.Equals("chrome", StringComparison.OrdinalIgnoreCase) &&
+        !name.Equals("msedge", StringComparison.OrdinalIgnoreCase);
       return new WindowIdentity(root, focus, pid, thread, birth, name, EditorKind.Automation, anchor, caret,
-        chromium: rootClass.StartsWith("Chrome_WidgetWin_", StringComparison.OrdinalIgnoreCase));
+        chromium: chromium, embedded: embedded);
+    }
     if (anchor == null && Native.GetWindowRect(focus, out var frame) && frame.Right > frame.Left && frame.Bottom > frame.Top)
       anchor = frame.Bounds;
     return Make(Writable(focus) ? EditorKind.NativeEdit : EditorKind.None, IsPlainEdit(kind));
@@ -121,6 +127,7 @@ internal sealed class WindowsFocusSystem : IFocusSystem
     if (!Native.GuiInfo.Read(window.ThreadId, out var gui) || (gui.Flags & UnexpectedGuiState) != 0)
       return RestoredFocus.Different;
     // 失去前台的输入线程可能暂时没有活动窗口。若已明确指向另一控件，则不能重新激活。
+    if (gui.Active == window.Root && window.IsTransientRoot(gui.Focus)) return RestoredFocus.Pending;
     if ((gui.Active != IntPtr.Zero && gui.Active != window.Root) ||
         (gui.Focus != IntPtr.Zero && gui.Focus != window.Focus)) return RestoredFocus.Different;
     return gui.Active == window.Root && gui.Focus == window.Focus ? RestoredFocus.Exact : RestoredFocus.Pending;
@@ -131,6 +138,7 @@ internal sealed class WindowsFocusSystem : IFocusSystem
 
   public PasteOutcome Send(WindowIdentity window, uint sequence, uint timeoutMs)
   {
+    if (window.Denied) return PasteOutcome.Blocked;
     if (ReadFocus(window) != RestoredFocus.Exact || Foreground(window) != ActiveWindow.Target)
       return PasteOutcome.TargetChanged;
     if (ModifiersHeld) return PasteOutcome.ModifiersHeld;
@@ -154,6 +162,10 @@ internal sealed class WindowsFocusSystem : IFocusSystem
   internal static bool IsPlainEdit(string name) =>
     name.Equals("Edit", StringComparison.OrdinalIgnoreCase) ||
     name.StartsWith("WindowsForms10.EDIT.", StringComparison.OrdinalIgnoreCase);
+
+  internal static bool IsChromiumSurface(string name) =>
+    name.StartsWith("Chrome_WidgetWin_", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Chrome_RenderWidgetHostHWND", StringComparison.OrdinalIgnoreCase);
 
   internal static bool IsNativeEditor(string name) =>
     NativeEdits.Contains(name) || IsPlainEdit(name) ||

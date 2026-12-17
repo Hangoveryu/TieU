@@ -16,6 +16,7 @@ internal sealed class Preferences
   public bool RememberSource { get; set; } = true;
   public bool CaptureImages { get; set; } = true;
   public bool AutoPaste { get; set; } = true;
+  public bool WindowPaste { get; set; } = true;
   public bool Motion { get; set; } = true;
   public string Excluded { get; set; } = "";
   public int Days { get; set; } = 5;
@@ -48,6 +49,7 @@ internal sealed class Preferences
     p.RememberSource = db.GetSetting("source") is null or "1";
     p.CaptureImages = db.GetSetting("images") is null or "1";
     p.AutoPaste = db.GetSetting("paste") is null or "1";
+    p.WindowPaste = db.GetSetting("window_paste") is null or "1";
     p.Motion = db.GetSetting("motion") != "0";
     string excluded = db.GetSetting("excluded") ?? "";
     // Do not silently enable capture if an exclusion rule cannot be parsed.

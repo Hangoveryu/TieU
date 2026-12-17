@@ -53,7 +53,7 @@ internal sealed class WindowWatch : IDisposable
     else if (eventId == Focus && hwnd != target.Focus && Native.GetForegroundWindow() == target.Root)
     {
       if (!Native.GuiInfo.Read(target.ThreadId, out var gui) ||
-          (gui.Focus != IntPtr.Zero && gui.Focus != target.Focus)) revoke();
+          (gui.Focus != IntPtr.Zero && gui.Focus != target.Focus && !target.IsTransientRoot(gui.Focus))) revoke();
     }
   }
 
