@@ -12,11 +12,13 @@ public static class PanelPlacement
     IntPtr window = target?.Window ?? IntPtr.Zero;
     Rectangle? anchor = target?.Anchor;
     IntPtr display = IntPtr.Zero;
-    if (anchor is Rectangle r && r.Width > 0 && r.Height > 0)
+    if (anchor is Rectangle r && Valid(r))
     {
       var rect = new Native.Rect { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom };
-      display = Native.MonitorFromRect(ref rect, nearest);
+      // 旧屏已拔除时，优先跟随系统重新安置的窗口，不能让旧坐标吸附到无关的邻屏。
+      display = Native.MonitorFromRect(ref rect, 0);
     }
+    if (display == IntPtr.Zero) anchor = null;
     if (display == IntPtr.Zero && window != IntPtr.Zero)
       display = Native.MonitorFromWindow(window, nearest);
     if (display == IntPtr.Zero && Native.GetCursorPos(out var point))
@@ -30,7 +32,8 @@ public static class PanelPlacement
 
   internal static Rectangle Place(Rectangle? anchor, Rectangle work, double widthDip, double heightDip, uint dpi)
   {
-    if (work.Width <= 0 || work.Height <= 0) throw new ArgumentOutOfRangeException(nameof(work));
+    if (!Valid(work)) throw new ArgumentOutOfRangeException(nameof(work));
+    if (anchor is Rectangle input && (!Valid(input) || !work.IntersectsWith(input))) anchor = null;
     if (dpi is < 48 or > 960) dpi = 96;
     int Pixels(double dip, int fallback) => (int)Math.Round(
       (dip > 0 && dip <= 100000 ? dip : fallback) * dpi / 96.0, MidpointRounding.AwayFromZero);
@@ -40,17 +43,48 @@ public static class PanelPlacement
     int my = Math.Min(pad, (work.Height - 1) / 2);
     int width = Math.Max(1, Math.Min(Pixels(widthDip, 404), work.Width - 2 * mx));
     int height = Math.Max(1, Math.Min(Pixels(heightDip, 536), work.Height - 2 * my));
-    int left = work.Left + mx, top = work.Top + my;
-    int lastX = work.Right - mx - width, lastY = work.Bottom - my - height;
-    if (anchor is not Rectangle r || r.Width <= 0 || r.Height <= 0)
-      return new Rectangle(lastX, lastY, width, height);
+    int minX = work.Left + mx, minY = work.Top + my;
+    int maxX = work.Right - mx - width, maxY = work.Bottom - my - height;
+    if (anchor is not Rectangle r)
+      return new Rectangle(maxX, maxY, width, height);
 
-    // 多屏绝对坐标不参与缩放。拔屏后旧锚点可能落到工作区外，上下界都要约束。
-    int x = Math.Max(left, Math.Min(lastX, r.Left));
-    long below = (long)r.Top + r.Height + gap, above = (long)r.Top - gap - height;
-    int y = below >= top && below <= lastY ? (int)below :
-      above >= top && above <= lastY ? (int)above : Math.Max(top, Math.Min(lastY, r.Top));
-    return new Rectangle(x, y, width, height);
+    // 屏幕绝对坐标不缩放。四边的余量均已扣除面板尺寸，包含光标间距和外侧留白。
+    int x = Math.Max(minX, Math.Min(maxX, r.Left));
+    int y = Math.Max(minY, Math.Min(maxY, r.Top));
+    long below = (long)work.Bottom - r.Bottom - height, above = (long)r.Top - work.Top - height;
+    long right = (long)work.Right - r.Right - width, left = (long)r.Left - work.Left - width;
+    if (below >= gap + my) return new Rectangle(x, r.Bottom + gap, width, height);
+    if (above >= gap + my) return new Rectangle(x, r.Top - gap - height, width, height);
+    if (right >= gap + mx) return new Rectangle(r.Right + gap, y, width, height);
+    if (left >= gap + mx) return new Rectangle(r.Left - gap - width, y, width, height);
+
+    // 放得下面板却留不满间距时，选余量最大的一边，将空间分给光标和工作区边界。
+    long room = Math.Max(Math.Max(below, above), Math.Max(right, left));
+    if (room >= 0)
+    {
+      int space = (int)((room + 1) / 2);
+      if (room == below) return new Rectangle(x, r.Bottom + space, width, height);
+      if (room == above) return new Rectangle(x, r.Top - space - height, width, height);
+      if (room == right) return new Rectangle(r.Right + space, y, width, height);
+      return new Rectangle(r.Left - space - width, y, width, height);
+    }
+
+    // 矩形相交面积为两轴重叠长度的乘积。每轴的最小值在可移动区间端点取得。
+    return new Rectangle(
+      LeastOverlap(x, work.Left, work.Right - width, width, r.Left, r.Right),
+      LeastOverlap(y, work.Top, work.Bottom - height, height, r.Top, r.Bottom),
+      width, height);
+  }
+
+  private static bool Valid(Rectangle area) => area.Width > 0 && area.Height > 0 &&
+    (long)area.Left + area.Width <= int.MaxValue && (long)area.Top + area.Height <= int.MaxValue;
+
+  private static int LeastOverlap(int preferred, int first, int last, int size, int start, int end)
+  {
+    long Overlap(int p) => Math.Max(0L, Math.Min((long)p + size, end) - Math.Max(p, start));
+    long a = Overlap(first), b = Overlap(last);
+    if (Overlap(preferred) <= Math.Min(a, b)) return preferred;
+    return a <= b ? first : last;
   }
 
   private static uint DisplayDpi(IntPtr window, IntPtr monitor, Rectangle work)
