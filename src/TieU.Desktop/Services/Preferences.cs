@@ -1,0 +1,53 @@
+using System;
+using System.Globalization;
+using TieU.Capture;
+using TieU.Input;
+using TieU.Storage;
+
+namespace TieU.Desktop.Services;
+
+internal sealed class Preferences
+{
+  public const string DefaultKey = "Ctrl+Shift+Z";
+  public string Theme { get; set; } = "system";
+  public string Shortcut { get; set; } = DefaultKey;
+  public bool ProtectSecrets { get; set; } = true;
+  public bool RememberSource { get; set; } = true;
+  public bool CaptureImages { get; set; } = true;
+  public bool AutoPaste { get; set; } = true;
+  public bool Motion { get; set; } = true;
+  public string Excluded { get; set; } = "";
+  public int Days { get; set; } = 5;
+  public int Width { get; set; } = 414;
+  public int Height { get; set; } = 544;
+  public long PauseUntil { get; set; }
+  public bool IsPaused => PauseUntil > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+  public CapturePolicy CapturePolicy => new(IsPaused, ProtectSecrets, RememberSource, CaptureImages, Excluded);
+
+  public static Preferences Read(ClipStore db)
+  {
+    var p = new Preferences();
+    string? theme = db.GetSetting("theme");
+    if (theme is "light" or "dark") p.Theme = theme;
+    if (GlobalHotKey.TryNormalize(db.GetSetting("shortcut") ?? "", out string normalized))
+      p.Shortcut = normalized;
+    if (int.TryParse(db.GetSetting("retention_days"), out int days) && days is 1 or 3 or 5)
+      p.Days = days;
+    if (int.TryParse(db.GetSetting("width"), out int w) && w is >= 328 and <= 1920) p.Width = w;
+    if (int.TryParse(db.GetSetting("height"), out int h) && h is >= 380 and <= 2160) p.Height = h;
+    string? pause = db.GetSetting("pause_until");
+    if (long.TryParse(pause, NumberStyles.Integer, CultureInfo.InvariantCulture, out long until))
+      p.PauseUntil = until;
+    p.ProtectSecrets = db.GetSetting("protect") != "0";
+    p.RememberSource = db.GetSetting("source") != "0";
+    p.CaptureImages = db.GetSetting("images") != "0";
+    p.AutoPaste = db.GetSetting("paste") != "0";
+    p.Motion = db.GetSetting("motion") != "0";
+    string excluded = db.GetSetting("excluded") ?? "";
+    // Do not silently enable capture if an exclusion rule cannot be parsed.
+    _ = CapturePolicy.ParseExclusions(excluded);
+    p.Excluded = excluded;
+    return p;
+  }
+}

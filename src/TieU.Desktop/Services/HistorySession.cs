@@ -1,0 +1,236 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using TieU.Capture;
+using TieU.Input;
+using TieU.Storage;
+
+namespace TieU.Desktop.Services;
+
+internal sealed class HistorySession : IDisposable
+{
+  private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+  private readonly DispatcherTimer _maintenance;
+  private readonly DispatcherTimer _resume;
+  private readonly ClipboardMonitor _monitor;
+  private int _saveNotification;
+  private volatile bool _stopped;
+  private bool _cleaning;
+  private bool _suspended;
+  private DateTime _lastProblem;
+  private bool _busy;
+
+  public AppFiles Files { get; }
+  public StoreQueue Data { get; }
+  public Preferences Preferences { get; private set; }
+  public AutoStart Startup { get; }
+  public FocusCoordinator Focus { get; } = new();
+  public GlobalHotKey HotKey { get; } = new();
+  public string? ShortcutError { get; private set; }
+  public string? ListenerError { get; private set; }
+  public bool Busy => _busy;
+  public event Action? Changed;
+  public event Action? OptionsChanged;
+  public event Action<string>? Issue;
+
+  public HistorySession(AppFiles files, StoreQueue data, Preferences preferences)
+  {
+    Files = files;
+    Data = data;
+    Preferences = preferences;
+    Startup = new AutoStart(files.Portable);
+    _monitor = new ClipboardMonitor(preferences.CapturePolicy, SaveAsync, CaptureFailed);
+    _maintenance = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMinutes(15) };
+    _maintenance.Tick += async (_, _) => await CleanAsync();
+    _resume = new DispatcherTimer(DispatcherPriority.Normal);
+    _resume.Tick += async (_, _) => await CheckResumeAsync();
+  }
+
+  public async Task StartAsync()
+  {
+    if (!HotKey.TryRegister(Preferences.Shortcut, out string error)) ShortcutError = error;
+    Focus.WarmUp();
+    _ = ClipboardWriter.GetOwnerAsync();
+    try { await _monitor.StartAsync(); }
+    catch (Exception e)
+    {
+      Files.Log("listener.start", e);
+      ListenerError = "无法接收剪贴板更新，请退出后重启贴友";
+      Issue?.Invoke(ListenerError);
+    }
+    if (_stopped) return;
+    ScheduleResume();
+    _maintenance.Start();
+    _ = CleanAsync();
+  }
+
+  public bool Bind(string shortcut, out string error)
+  {
+    if (!HotKey.TryRegister(shortcut, out error)) return false;
+    ShortcutError = null;
+    return true;
+  }
+
+  public Task SaveOptionAsync(string key, string value) => Data.Execute(s => s.SetSetting(key, value));
+
+  public void ApplyPreferences(bool updateCapture = false)
+  {
+    if (updateCapture)
+    {
+      _monitor.Configure(_suspended ? new CapturePolicy(paused: true) : Preferences.CapturePolicy);
+      ScheduleResume();
+    }
+    OptionsChanged?.Invoke();
+  }
+
+  private void ScheduleResume()
+  {
+    _resume.Stop();
+    long left = Preferences.PauseUntil - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    if (left > 0 && Preferences.PauseUntil != long.MaxValue)
+    {
+      _resume.Interval = TimeSpan.FromMilliseconds(Math.Min(left + 20, 60000));
+      _resume.Start();
+    }
+  }
+
+  public async Task PauseAsync(long until)
+  {
+    long previous = Preferences.PauseUntil;
+    Preferences.PauseUntil = until;
+    if (Preferences.IsPaused) ApplyPreferences(true);
+    try
+    {
+      await SaveOptionAsync("pause_until", until.ToString(System.Globalization.CultureInfo.InvariantCulture));
+      if (Preferences.PauseUntil == until) ApplyPreferences(true);
+    }
+    catch (Exception e)
+    {
+      // A failed pause still applies for this session. Do not quietly resume.
+      if (until == 0) Preferences.PauseUntil = previous;
+      ApplyPreferences(true);
+      Files.Log("preferences.pause", e);
+      Issue?.Invoke("无法保存暂停状态，请检查数据目录");
+    }
+  }
+
+  public async Task CheckResumeAsync()
+  {
+    if (Preferences.PauseUntil != 0 && !Preferences.IsPaused)
+    {
+      _resume.Stop();
+      await PauseAsync(0);
+    }
+    else ScheduleResume();
+  }
+
+  public void Suspend(bool value)
+  {
+    _suspended = value;
+    if (value) Focus.Cancel();
+    ApplyPreferences(true);
+    if (!value) _ = CheckResumeAsync();
+  }
+
+  private async Task SaveAsync(CapturedItem item)
+  {
+    if (_stopped) return;
+    await Data.Execute(s =>
+    {
+      if (item.Text != null) s.RecordText(item.Text, item.Source, item.CreatedAt);
+      else if (item.Image != null)
+      {
+        var image = item.Image;
+        s.RecordImage(new ImagePayload(image.Png, image.Thumbnail, image.Width, image.Height),
+          item.Source, item.CreatedAt);
+      }
+    }).ConfigureAwait(false);
+    if (_stopped || Interlocked.Exchange(ref _saveNotification, 1) == 1) return;
+    _ = _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+    {
+      Interlocked.Exchange(ref _saveNotification, 0);
+      if (!_stopped) Changed?.Invoke();
+    }));
+  }
+
+  private void CaptureFailed(CaptureIssue problem)
+  {
+    _dispatcher.BeginInvoke(new Action(() =>
+    {
+      if (_stopped) return;
+      if (problem == CaptureIssue.ListenerFailed) ListenerError = "记录服务已停止，请重启贴友";
+      if (DateTime.UtcNow - _lastProblem < TimeSpan.FromSeconds(5) && problem != CaptureIssue.ListenerFailed)
+        return;
+      _lastProblem = DateTime.UtcNow;
+      Files.Log("capture." + problem);
+      Issue?.Invoke(problem switch
+      {
+        CaptureIssue.TooLarge => "内容超过大小限制，已跳过",
+        CaptureIssue.ClipboardBusy => "剪贴板正忙，本次未记录",
+        CaptureIssue.Overloaded => "复制过快，部分内容未记录",
+        CaptureIssue.SaveFailed => "写入失败，请检查存储空间",
+        CaptureIssue.ListenerFailed => ListenerError!,
+        _ => "无法读取此格式，已跳过"
+      });
+    }));
+  }
+
+  public async Task CleanAsync()
+  {
+    if (_cleaning || _busy || _stopped) return;
+    _cleaning = true;
+    try
+    {
+      int deleted = 0, count;
+      do
+      {
+        int days = Preferences.Days;
+        long cutoff = DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds();
+        count = await Data.Run(s => s.Expire(cutoff, 128));
+        deleted += count;
+        if (count > 0) await Task.Delay(15);
+      } while (!_stopped && !_busy && count == 128);
+      if (_stopped) return;
+      if (deleted > 0) Changed?.Invoke();
+      await Data.Execute(s => s.Maintain());
+    }
+    catch (Exception e)
+    {
+      Files.Log("history.cleanup", e);
+      if (!_stopped) Issue?.Invoke("未能清理过期记录，请检查磁盘");
+    }
+    finally { _cleaning = false; }
+  }
+
+  public async Task<ImportResult> ImportAsync(string path)
+  {
+    if (_busy) throw new InvalidOperationException("已有文件操作正在进行");
+    _busy = true;
+    try
+    {
+      string backup = Files.BackupPath("导入前");
+      var result = await Data.Run(s => s.Import(path, backup, png =>
+      {
+        var image = ImageCodec.FromPng(png);
+        return new ImagePayload(image.Png, image.Thumbnail, image.Width, image.Height);
+      }));
+      Preferences = await Data.Run(Preferences.Read);
+      ApplyPreferences(true);
+      Changed?.Invoke();
+      return result;
+    }
+    finally { _busy = false; }
+  }
+
+  public void Dispose()
+  {
+    if (_stopped) return;
+    _stopped = true;
+    _maintenance.Stop();
+    _resume.Stop();
+    HotKey.Dispose();
+    Focus.Dispose();
+    _monitor.Dispose();
+  }
+}

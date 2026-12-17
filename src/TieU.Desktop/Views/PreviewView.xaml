@@ -1,0 +1,63 @@
+<UserControl x:Class="TieU.Desktop.Views.PreviewView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:ui="clr-namespace:TieU.Desktop.Themes">
+  <Grid Background="{DynamicResource Paper}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <DockPanel Margin="15,9,15,8">
+      <ui:Glyph x:Name="Kind" DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,6,0"
+                Foreground="{DynamicResource Muted}" />
+      <TextBlock x:Name="Details" Foreground="{DynamicResource Secondary}" FontSize="12"
+                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TextBox Grid.Row="1" x:Name="Editor" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+             Margin="13,0,13,0" Padding="10,9" VerticalScrollBarVisibility="Auto"
+             HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top"
+             MaxLength="1048576" SpellCheck.IsEnabled="False" TextChanged="TextEdited"
+             AutomationProperties.Name="临时编辑文本" />
+    <Border Grid.Row="1" Background="{DynamicResource Subtle}" Margin="13,0" Visibility="Collapsed"
+            x:Name="CanvasBox" CornerRadius="5" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
+      <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                    PreviewMouseWheel="ZoomWheel" SizeChanged="CanvasResized">
+        <Image x:Name="Picture" HorizontalAlignment="Center" VerticalAlignment="Center"
+               RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform" />
+      </ScrollViewer>
+    </Border>
+    <DockPanel x:Name="TextActions" Grid.Row="2" Margin="14,5,14,6">
+      <Button x:Name="Revert" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Click="Reset" Content="还原" />
+      <TextBlock x:Name="Stats" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
+                 Foreground="{DynamicResource Muted}" />
+    </DockPanel>
+    <DockPanel x:Name="ImageActions" Grid.Row="2" Margin="12,6,12,6" Visibility="Collapsed">
+      <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Click="Save" Content="另存图片" x:Name="SaveButton" />
+      <StackPanel Orientation="Horizontal">
+        <Button Style="{StaticResource IconButton}" Click="ZoomOut" ToolTip="缩小">
+          <ui:Glyph Kind="Subtract" Width="17" Height="17" />
+        </Button>
+        <Button x:Name="Percent" Click="ActualSize" ToolTip="原始尺寸" MinWidth="50" FontSize="12" />
+        <Button Style="{StaticResource IconButton}" Click="ZoomIn" ToolTip="放大">
+          <ui:Glyph Kind="Add" Width="17" Height="17" />
+        </Button>
+        <Button Style="{StaticResource IconButton}" Click="Fit" ToolTip="适合窗口">
+          <ui:Glyph Kind="ArrowFit" Width="17" Height="17" />
+        </Button>
+      </StackPanel>
+    </DockPanel>
+    <Border Grid.Row="3" BorderThickness="0,1,0,0" Padding="14,9" Background="{DynamicResource Subtle}"
+            BorderBrush="{DynamicResource Stroke}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="Default" Content="回贴" ToolTip="Ctrl+Enter"
+                Style="{StaticResource PrimaryButton}" Click="Go" />
+        <Button DockPanel.Dock="Right" x:Name="Copy" Content="仅复制"
+                Style="{StaticResource Action}" Margin="0,0,7,0" Click="CopyOnly" />
+        <TextBlock x:Name="Place" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Secondary}" Margin="0,0,7,0" FontSize="12" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

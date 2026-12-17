@@ -1,0 +1,430 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using TieU.Desktop.History;
+using TieU.Desktop.Services;
+using TieU.Desktop.Themes;
+using TieU.Input;
+using TieU.Storage;
+
+namespace TieU.Desktop;
+
+public partial class MainWindow : Window, INotifyPropertyChanged
+{
+  [DllImport("user32.dll")]
+  private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+  [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+  [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+  private readonly HistorySession _session;
+  private readonly DispatcherTimer _noticeTimer = new();
+  private readonly DispatcherTimer _undoTimer = new();
+  private readonly List<long> _chosen = new();
+  private IReadOnlyList<ClipItem>? _deleted;
+  private Preferences Prefs => _session.Preferences;
+  private int _generation;
+  private bool _fixed;
+  private bool _sending;
+  private bool _opening;
+  private bool _released;
+  private bool _altHints;
+  private bool _modal;
+  private IntPtr _hwnd;
+  private FocusTarget? _target;
+  private ContextMenu? _menu;
+  private bool CanPaste => Prefs.AutoPaste && _target?.CanPaste == true;
+  private bool InHistory => Library.Visibility == Visibility.Visible;
+  private bool Animated => Prefs.Motion && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+  private string _word = "";
+  public string Word
+  {
+    get => _word;
+    private set { _word = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Word))); }
+  }
+  public bool AltHints
+  {
+    get => _altHints;
+    private set
+    {
+      if (_altHints == value) return;
+      _altHints = value;
+      PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AltHints)));
+    }
+  }
+  public event PropertyChangedEventHandler? PropertyChanged;
+
+  internal MainWindow(HistorySession session)
+  {
+    _session = session;
+    InitializeComponent();
+    Width = Prefs.Width;
+    Height = Prefs.Height;
+    History.DataContext = this;
+    _session.Focus.TargetInvalidated += UpdateTarget;
+    _session.OptionsChanged += OptionsApplied;
+    _session.Changed += NewContent;
+    _noticeTimer.Tick += (_, _) => EndNotice();
+    _undoTimer.Tick += (_, _) => { _undoTimer.Stop(); _deleted = null; };
+    _debounce.Tick += async (_, _) => { _debounce.Stop(); await ReloadAsync(); };
+    Preview.Setup(this);
+    Options.Setup(this, session);
+    _resetting = true;
+    All.IsChecked = true;
+    _resetting = false;
+    OptionsApplied();
+    UpdateTarget();
+  }
+
+  internal void WarmUp()
+  {
+    if (_released || IsVisible) return;
+    // Realize presentational templates off-screen without creating a flash of an active window.
+    ApplyTemplate();
+    Measure(new Size(Width, Height));
+    Arrange(new Rect(0, 0, Width, Height));
+    UpdateLayout();
+  }
+
+  private void WindowReady(object sender, EventArgs e)
+  {
+    _hwnd = new WindowInteropHelper(this).Handle;
+    HwndSource.FromHwnd(_hwnd)?.AddHook(NativeMessage);
+    RefreshTheme();
+  }
+
+  internal void RefreshTheme()
+  {
+    if (_hwnd == IntPtr.Zero) return;
+    int dark = Palette.Dark ? 1 : 0, rounded = 2;
+    _ = DwmSetWindowAttribute(_hwnd, 20, ref dark, 4);
+    _ = DwmSetWindowAttribute(_hwnd, 33, ref rounded, 4);
+  }
+
+  private IntPtr NativeMessage(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled)
+  {
+    if (message == 0x0232 && !_released && IsVisible)
+    {
+      int width = (int)Math.Round(ActualWidth), height = (int)Math.Round(ActualHeight);
+      if (width != Prefs.Width || height != Prefs.Height)
+        Dispatcher.BeginInvoke(new Action(() => SaveSize(width, height)));
+    }
+    return IntPtr.Zero;
+  }
+
+  private async void SaveSize(int width, int height)
+  {
+    if (_released) return;
+    try
+    {
+      await _session.Data.Execute(db =>
+      {
+        db.SetSetting("width", width.ToString());
+        db.SetSetting("height", height.ToString());
+      });
+      Prefs.Width = width;
+      Prefs.Height = height;
+    }
+    catch (Exception e) { Fail("panel.size", e); }
+  }
+
+  internal Task ToggleAsync()
+  {
+    if (IsVisible && (IsActive || _fixed) || _opening)
+    {
+      Conceal();
+      return Task.CompletedTask;
+    }
+    return OpenAsync(true);
+  }
+
+  internal async Task OpenAsync(bool nearInput, bool settings = false)
+  {
+    if (_released || _modal || _session.Busy) return;
+    int generation = ++_generation;
+    _opening = true;
+    try
+    {
+      if (!nearInput) _session.Focus.Cancel();
+      var target = nearInput ? await _session.Focus.CaptureAsync() : null;
+      if (generation != _generation || _released) return;
+      // A slow UIA provider must not open over a different window the user just activated.
+      if (target != null && target.Window != GetForegroundWindow()) { _session.Focus.Cancel(); return; }
+      _target = target;
+      ResetView();
+      UpdateTarget();
+      OptionsApplied();
+      if (_hwnd == IntPtr.Zero) _hwnd = new WindowInteropHelper(this).EnsureHandle();
+      var rect = PanelPlacement.GetBounds(_target, Prefs.Width, Prefs.Height);
+      SetWindowPos(_hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0014);
+      Topmost = _fixed;
+      bool appearing = !IsVisible;
+      if (appearing) Show();
+      Activate();
+      if (appearing) AnimateIn(Root);
+      if (settings) ShowOptions();
+      else FocusSearch();
+      await ReloadAsync();
+    }
+    finally { if (generation == _generation) _opening = false; }
+  }
+
+  private void AnimateIn(FrameworkElement element)
+  {
+    element.BeginAnimation(OpacityProperty, null);
+    if (!Animated) return;
+    var curve = new CubicEase { EasingMode = EasingMode.EaseOut };
+    var duration = TimeSpan.FromMilliseconds(115);
+    element.BeginAnimation(OpacityProperty, new DoubleAnimation(.63, 1, duration)
+      { EasingFunction = curve, FillBehavior = FillBehavior.Stop });
+    if (element.RenderTransform is TranslateTransform transform && !transform.IsFrozen)
+      transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(3, 0, duration)
+        { EasingFunction = curve, FillBehavior = FillBehavior.Stop });
+  }
+
+  private void FocusSearch()
+  {
+    if (!InHistory || !IsVisible) return;
+    Search.Focus();
+    Keyboard.Focus(Search);
+  }
+
+  private void DragTitle(object sender, MouseButtonEventArgs e)
+  {
+    if (e.ButtonState != MouseButtonState.Pressed || ButtonAncestor(e.OriginalSource as DependencyObject)) return;
+    try { DragMove(); }
+    catch (InvalidOperationException) { /* Mouse can be released as the window activates. */ }
+  }
+
+  private void ClosingPanel(object? sender, CancelEventArgs e)
+  {
+    if (_released) return;
+    e.Cancel = true;
+    Conceal();
+  }
+
+  private void HideClick(object sender, RoutedEventArgs e) => Conceal();
+
+  private void LostForeground(object sender, EventArgs e)
+  {
+    AltHints = false;
+    _quickId = 0;
+    if (_fixed || _released || _modal || _sending || _session.Busy || _menu?.IsOpen == true) return;
+    int generation = _generation;
+    Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+    {
+      if (!_fixed && !_released && IsVisible && !IsActive && !_modal && !_sending &&
+          !_session.Busy && generation == _generation && _menu?.IsOpen != true) Conceal();
+    }));
+  }
+
+  internal void Conceal()
+  {
+    if (_released) return;
+    ++_generation;
+    _opening = false;
+    _target = null;
+    _session.Focus.Cancel();
+    if (IsVisible) Hide();
+    ResetView();
+  }
+
+  private void ResetView()
+  {
+    _resetting = true;
+    _debounce.Stop();
+    _query?.Cancel();
+    _query = null;
+    _quickId = 0;
+    _interacted = false;
+    _selectedAtPress = 0;
+    _kind = ClipFilter.All;
+    _source = "";
+    _since = 0;
+    _chosen.Clear();
+    _menu?.SetCurrentValue(ContextMenu.IsOpenProperty, false);
+    _menu = null;
+    AltHints = false;
+    Search.Clear();
+    Word = "";
+    All.IsChecked = true;
+    History.ItemsSource = null;
+    _rows?.Dispose();
+    _rows = null;
+    Empty.Visibility = Refresh.Visibility = ActiveFilter.Visibility = Visibility.Collapsed;
+    Stats.Text = "";
+    EndNotice();
+    _undoTimer.Stop();
+    _deleted = null;
+    SetPage(Library);
+    _resetting = false;
+  }
+
+  private void PinWindow(object sender, RoutedEventArgs e)
+  {
+    _fixed = !_fixed;
+    Topmost = _fixed;
+    FixGlyph.Kind = _fixed ? "PinFilled" : "Pin";
+    Fix.SetResourceReference(BackgroundProperty, _fixed ? "Pressed" : "Chrome");
+    Fix.SetResourceReference(ForegroundProperty, _fixed ? "AccentInk" : "Secondary");
+    Fix.ToolTip = _fixed ? "取消固定面板" : "固定面板，连续回贴";
+    if (InHistory) FocusSearch();
+    Notify(_fixed ? (CanPaste ? "已固定，可连续回贴" : "已固定，切换窗口后仍可使用") : "已取消固定");
+  }
+
+  private void UpdateTarget()
+  {
+    string label = _target == null ? "" : ClipRow.DisplayName(_target.ProcessName);
+    if (label == "") label = "原输入框";
+    string target = CanPaste ? "回贴到 " + label : "仅复制";
+    Destination.Text = target;
+    CopyButton.Visibility = CanPaste ? Visibility.Visible : Visibility.Collapsed;
+    Destination.SetResourceReference(ForegroundProperty, CanPaste ? "AccentInk" : "Secondary");
+    Destination.ToolTip = CanPaste ? "按 Enter 或单击记录，" + target :
+      Prefs.AutoPaste ? "先点选需要输入的位置，再用快捷键唤起贴友" : "已在设置中关闭自动回贴";
+    TargetGlyph.Kind = CanPaste ? "ArrowReply" : "Clipboard";
+    DefaultAction.Text = CanPaste ? "回贴" : "复制";
+    Preview.SetTarget(target);
+    UpdateCommands();
+  }
+
+  private void EnterRow(object sender, MouseEventArgs e)
+  {
+    if (!Animated || _loading) return;
+    if (((FrameworkElement)sender).FindName("Actions") is FrameworkElement actions)
+      actions.BeginAnimation(OpacityProperty, new DoubleAnimation(.4, 1, TimeSpan.FromMilliseconds(90))
+        { FillBehavior = FillBehavior.Stop });
+  }
+
+  private void OptionsApplied()
+  {
+    bool paused = Prefs.IsPaused;
+    PauseIcon.Kind = paused ? "Play" : "PauseCircle";
+    PauseButton.ToolTip = paused ? "继续记录" : "暂停记录";
+    string? notice = _session.ListenerError ?? _session.ShortcutError;
+    if (paused)
+      notice = Prefs.PauseUntil == long.MaxValue ? "已暂停记录" :
+        "已暂停记录至 " + DateTimeOffset.FromUnixTimeMilliseconds(Prefs.PauseUntil).ToLocalTime().ToString("HH:mm");
+    BannerText.Text = notice ?? "";
+    BannerAction.Content = paused ? "继续记录" : "查看设置";
+    Banner.Visibility = notice != null && InHistory ? Visibility.Visible : Visibility.Collapsed;
+    UpdateTarget();
+    if (Options.IsVisible) Options.RefreshState();
+    if (Empty.IsVisible) UpdateEmpty();
+  }
+
+  private async void BannerClick(object sender, RoutedEventArgs e)
+  {
+    if (Prefs.IsPaused) await _session.PauseAsync(0);
+    else ShowOptions();
+  }
+
+  private async void PauseClicked(object sender, RoutedEventArgs e)
+  {
+    if (Prefs.IsPaused) { await _session.PauseAsync(0); return; }
+    var menu = CreateMenu(PauseButton);
+    AddAction(menu, "暂停 15 分钟", "Clock", () => PauseFor(15));
+    AddAction(menu, "暂停 1 小时", "History", () => PauseFor(60));
+    AddAction(menu, "暂停至手动恢复", "Pause", () => _session.PauseAsync(long.MaxValue));
+    menu.IsOpen = true;
+  }
+
+  private Task PauseFor(int minutes) => _session.PauseAsync(DateTimeOffset.UtcNow.AddMinutes(minutes).ToUnixTimeMilliseconds());
+
+  private void SetPage(FrameworkElement page, string title = "贴友")
+  {
+    bool list = page == Library;
+    if (page != Preview) Preview.Clear();
+    Library.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+    Preview.Visibility = page == Preview ? Visibility.Visible : Visibility.Collapsed;
+    Options.Visibility = page == Options ? Visibility.Visible : Visibility.Collapsed;
+    Brand.Visibility = Stats.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+    Back.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
+    SettingsButton.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+    PauseButton.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+    Caption.Text = title;
+    EndNotice();
+    if (IsVisible && !_resetting) AnimateIn(page);
+    OptionsApplied();
+  }
+
+  private void SettingsClick(object sender, RoutedEventArgs e) => ShowOptions();
+
+  private void ShowOptions()
+  {
+    if (_sending || _session.Busy || _modal) return;
+    _chosen.Clear();
+    _rows?.RefreshChoices();
+    SetPage(Options, "设置");
+    Options.Open();
+  }
+
+  private void BackClick(object sender, RoutedEventArgs e) => ReturnToList();
+
+  internal void ReturnToList()
+  {
+    if (_session.Busy || _modal) return;
+    SetPage(Library);
+    FocusSearch();
+    if (Refresh.Visibility == Visibility.Visible) _ = ReloadAsync();
+  }
+
+  internal Task ResetAfterClearAsync()
+  {
+    _deleted = null;
+    _undoTimer.Stop();
+    return ReloadAsync();
+  }
+
+  internal void Notify(string message, bool undo = false)
+  {
+    if (_released || !IsVisible) return;
+    _noticeTimer.Stop();
+    ToastLabel.Text = message;
+    UndoButton.Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
+    Toast.Visibility = Visibility.Visible;
+    AnimateIn(Toast);
+    _noticeTimer.Interval = TimeSpan.FromMilliseconds(undo ? 5500 : Math.Min(6200, Math.Max(1650, 115 * message.Length)));
+    _noticeTimer.Start();
+  }
+
+  private void EndNotice()
+  {
+    _noticeTimer.Stop();
+    Toast.Visibility = Visibility.Collapsed;
+  }
+
+  internal T Dialog<T>(Func<T> show)
+  {
+    _modal = true;
+    try { return show(); }
+    finally { _modal = false; }
+  }
+
+  internal void Fail(string stage, Exception error, string message = "操作未完成，请稍后重试")
+  {
+    _session.Files.Log(stage, error);
+    Notify(message);
+  }
+
+  internal void Release()
+  {
+    if (_released) return;
+    Conceal();
+    _released = true;
+    _session.Focus.TargetInvalidated -= UpdateTarget;
+    _session.OptionsChanged -= OptionsApplied;
+    _session.Changed -= NewContent;
+    _debounce.Stop();
+    _noticeTimer.Stop();
+    _undoTimer.Stop();
+  }
+}

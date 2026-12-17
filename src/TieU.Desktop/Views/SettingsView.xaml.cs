@@ -1,0 +1,352 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using TieU.Capture;
+using TieU.Desktop.Services;
+using TieU.Input;
+
+namespace TieU.Desktop.Views;
+
+public partial class SettingsView : UserControl
+{
+  private MainWindow _panel = null!;
+  private HistorySession _session = null!;
+  private Preferences Prefs => _session.Preferences;
+  private bool _listening;
+  private bool _saving;
+  private bool _fileOperation;
+
+  public SettingsView() => InitializeComponent();
+
+  internal void Setup(MainWindow panel, HistorySession session)
+  {
+    _panel = panel;
+    _session = session;
+    Version.Text = "贴友   " + typeof(SettingsView).Assembly.GetName().Version.ToString(3) +
+      (session.Files.Portable ? "   ·   便携版" : "   ·   Windows x64");
+    GeneralTab.IsChecked = true;
+    Location.Text = session.Files.DataDirectory;
+    FillHelp();
+  }
+
+  internal void Open()
+  {
+    _listening = false;
+    GeneralTab.IsChecked = true;
+    Excluded.Text = Prefs.Excluded;
+    if (!_fileOperation) DataProgress.Text = "";
+    Scroller.ScrollToTop();
+    RefreshState();
+    GeneralTab.Focus();
+  }
+
+  internal void RefreshState()
+  {
+    AutoPaste.IsChecked = Prefs.AutoPaste;
+    Source.IsChecked = Prefs.RememberSource;
+    Images.IsChecked = Prefs.CaptureImages;
+    Protection.IsChecked = Prefs.ProtectSecrets;
+    Motion.IsChecked = Prefs.Motion;
+    if (Prefs.Theme == "dark") NightTheme.IsChecked = true;
+    else if (Prefs.Theme == "light") DayTheme.IsChecked = true;
+    else SystemTheme.IsChecked = true;
+    if (Prefs.Days == 1) One.IsChecked = true;
+    else if (Prefs.Days == 3) Three.IsChecked = true;
+    else Five.IsChecked = true;
+
+    Pause.Content = Prefs.IsPaused ? "继续记录" : "暂停记录";
+    Recording.Text = _session.ListenerError ?? (!Prefs.IsPaused ? "正在记录" :
+      Prefs.PauseUntil == long.MaxValue ? "已暂停，等待手动恢复" :
+      "暂停至 " + DateTimeOffset.FromUnixTimeMilliseconds(Prefs.PauseUntil).ToLocalTime().ToString("HH:mm"));
+    Shortcut.Content = _listening ? "请按组合键…" : Prefs.Shortcut;
+    ShortcutHelp.Text = _listening ? "按 Esc 取消。可用 Ctrl+Alt+K 或 F8 等。" :
+      _session.ShortcutError ?? "点击右侧按键即可更改。";
+    ShortcutHelp.SetResourceReference(ForegroundProperty, !_listening && _session.ShortcutError != null ? "Danger" : "Muted");
+    SaveNames.IsEnabled = Excluded.Text != Prefs.Excluded;
+    var startup = _session.Startup.Read();
+    Startup.IsEnabled = startup is StartupState.Off or StartupState.On or StartupState.DisabledByWindows;
+    Startup.IsChecked = startup is StartupState.On or StartupState.DisabledByWindows;
+    StartupHint.Text = startup switch
+    {
+      StartupState.DisabledByWindows => "Windows 已禁用此启动项，可在任务管理器的「启动」中启用。",
+      StartupState.ManagedElsewhere => "另一份贴友已配置启动项，这里不会覆盖它。",
+      StartupState.Unavailable => _session.Files.Portable ? "便携版不写入系统启动项。" : "无法访问 Windows 启动项。",
+      _ => ""
+    };
+    StartupHint.Visibility = StartupHint.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+  }
+
+  private void PageChanged(object sender, RoutedEventArgs e)
+  {
+    var tab = (RadioButton)sender;
+    var page = tab == GeneralTab ? General : tab == PrivacyTab ? Privacy : tab == DataTab ? Data : Help;
+    foreach (FrameworkElement section in Sections.Children)
+      section.Visibility = section == page ? Visibility.Visible : Visibility.Collapsed;
+    Scroller.ScrollToTop();
+    if (page == Data) UpdateSize();
+  }
+
+  private void UpdateSize()
+  {
+    try
+    {
+      var db = _session.Files.Database;
+      long bytes = new[] { db, db + "-wal", db + "-shm" }.Select(path => new FileInfo(path))
+        .Where(file => file.Exists).Sum(file => file.Length);
+      Usage.Text = $"历史库   {bytes / 1048576d:0.##} MiB";
+    }
+    catch (Exception) { Usage.Text = "无法读取历史库大小"; }
+  }
+
+  private void AdjustStartup(object sender, RoutedEventArgs e)
+  {
+    try { _session.Startup.Set(Startup.IsChecked == true); }
+    catch (Exception ex) { _panel.Fail("startup.set", ex, "无法更改启动项"); }
+    RefreshState();
+  }
+
+  private async Task SetAsync(string key, string value, Action apply, bool capture = false)
+  {
+    if (_saving || _fileOperation) { RefreshState(); return; }
+    _saving = true;
+    try
+    {
+      await _session.SaveOptionAsync(key, value);
+      apply();
+      _session.ApplyPreferences(capture);
+    }
+    catch (Exception ex) { _panel.Fail("options.save", ex, "设置未保存，请检查存储空间"); }
+    finally { _saving = false; RefreshState(); }
+  }
+
+  private async void AdjustSwitch(object sender, RoutedEventArgs e)
+  {
+    bool enabled = ((CheckBox)sender).IsChecked == true;
+    string key = sender == Motion ? "motion" : sender == Protection ? "protect" :
+      sender == Source ? "source" : sender == Images ? "images" : "paste";
+    await SetAsync(key, enabled ? "1" : "0", () =>
+    {
+      if (sender == Motion) Prefs.Motion = enabled;
+      else if (sender == Protection) Prefs.ProtectSecrets = enabled;
+      else if (sender == Source) Prefs.RememberSource = enabled;
+      else if (sender == Images) Prefs.CaptureImages = enabled;
+      else
+      {
+        Prefs.AutoPaste = enabled;
+        if (!enabled) _session.Focus.Cancel();
+      }
+    }, sender != Motion && sender != AutoPaste);
+  }
+
+  private async void PauseClick(object sender, RoutedEventArgs e) =>
+    await _session.PauseAsync(Prefs.IsPaused ? 0 : long.MaxValue);
+
+  private void NamesChanged(object sender, TextChangedEventArgs e)
+  {
+    if (_session != null) SaveNames.IsEnabled = Excluded.Text != Prefs.Excluded;
+  }
+
+  private async void ApplyExclusions(object sender, RoutedEventArgs e)
+  {
+    string names = Excluded.Text;
+    try { CapturePolicy.ParseExclusions(names); }
+    catch (ArgumentException ex) { _panel.Notify(ex.Message); return; }
+    await SetAsync("excluded", names, () => Prefs.Excluded = names, true);
+    if (Prefs.Excluded == names) _panel.Notify("排除名单已保存");
+  }
+
+  private async void ThemeClick(object sender, RoutedEventArgs e)
+  {
+    string theme = (string)((RadioButton)sender).Tag;
+    await SetAsync("theme", theme, () => Prefs.Theme = theme);
+  }
+
+  private void RecordShortcut(object sender, RoutedEventArgs e)
+  {
+    _listening = !_listening;
+    if (_listening) Keyboard.Focus(Shortcut);
+    RefreshState();
+  }
+
+  private void ShortcutBlur(object sender, KeyboardFocusChangedEventArgs e)
+  {
+    if (!_listening) return;
+    _listening = false;
+    RefreshState();
+  }
+
+  internal bool HandleKey(Key key, ModifierKeys modifiers)
+  {
+    if (!_listening) return false;
+    if (key is Key.Escape or Key.Tab)
+    {
+      _listening = false;
+      RefreshState();
+      return key == Key.Escape;
+    }
+    if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift)
+      return true;
+    string chord = (modifiers.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") +
+      (modifiers.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") +
+      (modifiers.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") +
+      (key is >= Key.D0 and <= Key.D9 ? (key - Key.D0).ToString() : key.ToString());
+    if (modifiers.HasFlag(ModifierKeys.Windows) || !GlobalHotKey.TryNormalize(chord, out string normalized))
+    {
+      ShortcutHelp.Text = "请换用 Ctrl 或 Alt 加字母，或使用功能键。Esc 取消。";
+      return true;
+    }
+    _ = ChangeShortcutAsync(normalized);
+    return true;
+  }
+
+  private async Task ChangeShortcutAsync(string shortcut)
+  {
+    _listening = false;
+    RefreshState();
+    if (_saving || _fileOperation) return;
+    if (!_session.Bind(shortcut, out string error)) { _panel.Notify(error); return; }
+    string old = Prefs.Shortcut;
+    await SetAsync("shortcut", shortcut, () => Prefs.Shortcut = shortcut);
+    if (Prefs.Shortcut != shortcut && !_session.Bind(old, out _))
+      _panel.Notify("保存失败，当前快捷键仅本次有效");
+  }
+
+  private bool Confirm(string caption, string text) => _panel.Dialog(() =>
+    MessageBox.Show(_panel, text, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning,
+      MessageBoxResult.No) == MessageBoxResult.Yes);
+
+  private async void DayClick(object sender, RoutedEventArgs e)
+  {
+    int days = int.Parse((string)((RadioButton)sender).Tag);
+    if (days == Prefs.Days || _saving || _fileOperation) { RefreshState(); return; }
+    try
+    {
+      if (days < Prefs.Days)
+      {
+        long cutoff = DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds();
+        int count = await _session.Data.Run(store => store.CountExpired(cutoff));
+        if (!IsVisible || !Confirm("缩短保留时间",
+          $"改为 {days} 天后，超过 {days * 24} 小时的未置顶记录将自动删除。当前有 {count} 条符合条件，删除后无法撤销。要继续吗？"))
+          return;
+      }
+      await SetAsync("retention_days", days.ToString(), () => Prefs.Days = days);
+      await _session.CleanAsync();
+      UpdateSize();
+    }
+    catch (Exception ex) { _panel.Fail("retention", ex); }
+    finally { RefreshState(); }
+  }
+
+  private void OpenDirectory(object sender, RoutedEventArgs e)
+  {
+    try { _session.Files.OpenFolder(); }
+    catch (Exception ex) { _panel.Fail("folder", ex, "无法打开数据目录"); }
+  }
+
+  private async Task RunFileAsync(string status, Func<Task<string>> action)
+  {
+    if (_fileOperation || _saving) return;
+    _fileOperation = true;
+    IsEnabled = false;
+    DataProgress.Text = status;
+    try { DataProgress.Text = await action(); }
+    catch (Exception ex)
+    {
+      _panel.Fail("files", ex, "数据操作未完成");
+      DataProgress.Text = ex switch
+      {
+        InvalidDataException => "数据格式或校验不通过。请检查数据库和原图是否完整。",
+        UnauthorizedAccessException => "无法读写文件，请检查目录权限。",
+        IOException => "请确认选择了本地独立备份，旧程序已退出且磁盘空间充足。",
+        _ => "数据操作失败，请检查所选文件、剩余空间和目录权限。"
+      };
+    }
+    finally
+    {
+      _fileOperation = false;
+      IsEnabled = true;
+      UpdateSize();
+      RefreshState();
+    }
+  }
+
+  private async void Backup(object sender, RoutedEventArgs e)
+  {
+    await RunFileAsync("正在创建并校验备份…", async () =>
+    {
+      string path = _session.Files.BackupPath("手动");
+      await _session.Data.Execute(store => store.Backup(path));
+      return "已备份到 Backups\\" + Path.GetFileName(path);
+    });
+  }
+
+  private async void Import(object sender, RoutedEventArgs e)
+  {
+    var picker = new Microsoft.Win32.OpenFileDialog
+    {
+      Title = "选择旧版 clipboard.db 或贴友备份",
+      Filter = "贴友数据 (*.db, *.sqlite3)|*.db;*.sqlite3",
+      CheckFileExists = true, DereferenceLinks = false, RestoreDirectory = true
+    };
+    if (!_panel.Dialog(() => picker.ShowDialog(_panel) == true)) return;
+    if (!Confirm("合并历史记录",
+        "请先退出旧版，并保留原图目录。贴友会先将现有数据备份到 Backups，再合并记录和置顶状态。原文件不会被修改。\n\n" +
+        "未设置的保留天数与主题会从备份补充。合并后将按保留天数清理过期内容。确认导入吗？")) return;
+    await RunFileAsync("正在校验来源、备份并合并…", async () =>
+    {
+      var result = await _session.ImportAsync(picker.FileName);
+      await _panel.ReloadAsync();
+      return $"导入完成，新增 {result.Added} 条，合并 {result.Merged} 条。其中图片 {result.Images} 张，补充设置 {result.Settings} 项。";
+    });
+  }
+
+  private async void Erase(object sender, RoutedEventArgs e)
+  {
+    await RunFileAsync("正在检查记录…", async () =>
+    {
+      var plan = await _session.Data.Run(store => store.PlanClearUnpinned());
+      if (plan.Count == 0) return "没有未置顶记录";
+      if (!IsVisible || !Confirm("清空未置顶记录",
+        $"将删除 {plan.Count} 条未置顶记录和对应图片，操作无法撤销。置顶记录、手动备份和系统剪贴板不受影响。\n\n确认清空吗？"))
+        return "";
+      int removed;
+      try { removed = await _session.Data.Run(store => store.ClearUnpinned(plan)); }
+      catch (InvalidOperationException) { return "历史已变化，请重新确认后再清空。"; }
+      await _panel.ResetAfterClearAsync();
+      return $"已清空 {removed} 条记录";
+    });
+  }
+
+  private void FillHelp()
+  {
+    void Group(string title) => Help.Children.Add(new TextBlock
+      { Style = (Style)FindResource("Caption"), Text = title });
+    void Line(string key, string label)
+    {
+      var row = new DockPanel { Margin = new Thickness(3, 0, 3, 0) };
+      row.Children.Add(new TextBlock { Style = (Style)FindResource("Key"), Text = key, Width = 114 });
+      row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+      Help.Children.Add(row);
+    }
+    Group("定位与查找");
+    Line("↑  ↓   /   PgUp  PgDn", "移动选中项或翻页");
+    Line("Ctrl + F", "在历史中查找");
+    Line("Alt + 1 … 9", "快选前九项，松开 Alt 执行");
+    Line("F5", "更新当前列表");
+    Group("复用与管理");
+    Line("Enter", "回贴，目标不可用时仅复制");
+    Line("Ctrl + C", "仅复制选中内容");
+    Line("F2", "预览，临时编辑或保存图片");
+    Line("Ctrl + M", "依次选取文字，Enter 合并");
+    Line("Ctrl + Enter", "使用预览中的内容");
+    Line("Ctrl + P", "置顶或取消置顶");
+    Line("Delete", "删除记录，搜索框为空时生效");
+    Line("Ctrl + Z", "撤销刚才的删除");
+    Line("Ctrl + ,", "打开设置");
+    Line("Esc", "取消选择、清除搜索或返回");
+  }
+}

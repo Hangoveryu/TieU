@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Concurrent;
+using System.Threading;
+using System.Threading.Tasks;
+using TieU.Storage;
+
+namespace TieU.Desktop.Services;
+
+// Microsoft.Data.Sqlite has synchronous I/O. The same worker owns the connection from
+// creation to close. UI continuations cannot run inside a transaction or block the queue.
+internal sealed class StoreQueue : IDisposable
+{
+  private readonly BlockingCollection<Action<ClipStore>> _jobs = new();
+  private readonly TaskCompletionSource<Preferences> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+  private readonly TaskCompletionSource<bool> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+  public Task<Preferences> Ready => _ready.Task;
+
+  public StoreQueue(string path)
+  {
+    new Thread(() => Work(path)) { Name = "TieU history", IsBackground = true }.Start();
+  }
+
+  private void Work(string path)
+  {
+    try
+    {
+      using (var store = new ClipStore(path))
+      {
+        _ready.TrySetResult(Preferences.Read(store));
+        foreach (var job in _jobs.GetConsumingEnumerable()) job(store);
+      }
+      _closed.TrySetResult(true);
+    }
+    catch (Exception e)
+    {
+      _jobs.CompleteAdding();
+      if (!_ready.TrySetException(e)) _closed.TrySetException(e);
+      else _closed.TrySetResult(false);
+    }
+  }
+
+  public Task<T> Run<T>(Func<ClipStore, T> operation, CancellationToken token = default)
+  {
+    if (!_ready.Task.IsCompleted || _ready.Task.IsFaulted)
+      throw new InvalidOperationException("历史库未就绪");
+    if (token.IsCancellationRequested) return Task.FromCanceled<T>(token);
+    var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+    try
+    {
+      _jobs.Add(store =>
+      {
+        if (token.IsCancellationRequested) { result.TrySetCanceled(); return; }
+        try { result.TrySetResult(operation(store)); }
+        catch (Exception e) { result.TrySetException(e); }
+      });
+    }
+    catch (InvalidOperationException) { result.TrySetException(new ObjectDisposedException(nameof(StoreQueue))); }
+    return result.Task;
+  }
+
+  public Task Execute(Action<ClipStore> operation) =>
+    Run(store => { operation(store); return true; });
+
+  public Task CloseAsync()
+  {
+    _jobs.CompleteAdding();
+    return _closed.Task;
+  }
+
+  public void Dispose()
+  {
+    if (!CloseAsync().Wait(2000)) throw new TimeoutException("等待写入超时");
+  }
+}

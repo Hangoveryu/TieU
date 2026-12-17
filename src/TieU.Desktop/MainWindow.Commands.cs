@@ -1,0 +1,340 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+using TieU.Capture;
+using TieU.Desktop.History;
+using TieU.Desktop.Themes;
+using TieU.Input;
+using TieU.Storage;
+
+namespace TieU.Desktop;
+
+public partial class MainWindow
+{
+  private long _selectedAtPress;
+  private Point _positionAtPress;
+  private bool _editing;
+
+  private static bool ButtonAncestor(DependencyObject? child)
+  {
+    while (child != null)
+    {
+      if (child is ButtonBase or ScrollBar) return true;
+      child = child is Visual or Visual3D ? VisualTreeHelper.GetParent(child) :
+        child is FrameworkContentElement text ? text.Parent : null;
+    }
+    return false;
+  }
+
+  private void BeginClick(object sender, MouseButtonEventArgs e)
+  {
+    _selectedAtPress = 0;
+    if (_loading || _sending || ButtonAncestor(e.OriginalSource as DependencyObject) ||
+        ((FrameworkElement)sender).DataContext is not ClipRow { Item: { } item } row) return;
+    _interacted = true;
+    _selectedAtPress = item.Id;
+    _positionAtPress = e.GetPosition(History);
+    History.SelectedIndex = row.Index;
+    e.Handled = true;
+  }
+
+  private void EndClick(object sender, MouseButtonEventArgs e)
+  {
+    long expected = _selectedAtPress;
+    _selectedAtPress = 0;
+    var move = e.GetPosition(History) - _positionAtPress;
+    if (expected == 0 || _sending || _loading || ButtonAncestor(e.OriginalSource as DependencyObject) ||
+        ((FrameworkElement)sender).DataContext is not ClipRow { Item: { } item } row || item.Id != expected ||
+        Math.Abs(move.X) > SystemParameters.MinimumHorizontalDragDistance ||
+        Math.Abs(move.Y) > SystemParameters.MinimumVerticalDragDistance) return;
+    e.Handled = true;
+    if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || _chosen.Count > 0)
+      Choose(row);
+    else _ = CommitAsync(item.Id);
+  }
+
+  private void RowContext(object sender, MouseButtonEventArgs e)
+  {
+    if (_loading || _sending || ((FrameworkElement)sender).DataContext is not ClipRow { Ready: true } row) return;
+    e.Handled = true;
+    ShowMenu((FrameworkElement)sender, row, true);
+  }
+
+  private void MoreClicked(object sender, RoutedEventArgs e)
+  {
+    if (!_loading && !_sending && ((FrameworkElement)sender).DataContext is ClipRow { Ready: true } row)
+      ShowMenu((FrameworkElement)sender, row, false);
+  }
+
+  private ContextMenu CreateMenu(UIElement sender, bool mouse = false)
+  {
+    if (_menu?.IsOpen == true) _menu.IsOpen = false;
+    var menu = new ContextMenu
+    {
+      PlacementTarget = sender,
+      Placement = mouse ? PlacementMode.MousePoint : PlacementMode.Bottom
+    };
+    menu.Closed += (_, _) =>
+    {
+      if (_menu == menu) _menu = null;
+      _selectedAtPress = 0;
+    };
+    _menu = menu;
+    return menu;
+  }
+
+  private void AddAction(ContextMenu menu, string label, string glyph, Func<Task> action, string shortcut = "")
+  {
+    var option = new MenuItem
+    {
+      Header = label,
+      Icon = new Glyph { Kind = glyph, Width = 17, Height = 17 },
+      InputGestureText = shortcut
+    };
+    if (glyph == "Delete") option.SetResourceReference(ForegroundProperty, "Danger");
+    option.Click += async (_, _) =>
+    {
+      try { await action(); }
+      catch (Exception e) { Fail("menu", e); }
+    };
+    menu.Items.Add(option);
+  }
+
+  private void ShowMenu(FrameworkElement anchor, ClipRow row, bool mouse)
+  {
+    var item = row.Item;
+    if (item == null) return;
+    _interacted = true;
+    History.SelectedIndex = row.Index;
+    var menu = CreateMenu(anchor, mouse);
+    if (CanPaste) AddAction(menu, "回贴到输入框", "ArrowReply", () => CommitAsync(item.Id), "Enter");
+    AddAction(menu, "仅复制", "Copy", () => CommitAsync(item.Id, copyOnly: true), "Ctrl+C");
+    AddAction(menu, item.Kind == ClipKind.Image ? "预览图片" : "预览与编辑", "Eye", () => PreviewAsync(item.Id), "F2");
+    if (item.Kind != ClipKind.Image)
+      AddAction(menu, row.IsChosen ? "取消选择" : "选择并合并", "DocumentMultiple",
+        () => { Choose(row); return Task.CompletedTask; }, "Ctrl+单击");
+    menu.Items.Add(new Separator());
+    AddAction(menu, item.Pinned ? "取消置顶" : "置顶记录", item.Pinned ? "BookmarkFilled" : "Bookmark",
+      () => PinAsync(item.Id), "Ctrl+P");
+    AddAction(menu, "删除记录", "Delete", () => DeleteAsync(item.Id), "Del");
+    menu.IsOpen = true;
+  }
+
+  private void Choose(ClipRow row)
+  {
+    if (row.Item == null || _loading || _sending) return;
+    if (row.IsImage) { Notify("合并只支持文字和链接"); return; }
+    if (!_chosen.Remove(row.Item.Id))
+    {
+      if (_chosen.Count >= 20) { Notify("一次最多合并 20 条文字"); return; }
+      _chosen.Add(row.Item.Id);
+    }
+    _rows?.RefreshChoices();
+    UpdateCommands();
+    FocusSearch();
+  }
+
+  private void ClearSelection(object sender, RoutedEventArgs e) => CancelBatch();
+
+  private void CancelBatch()
+  {
+    _chosen.Clear();
+    _rows?.RefreshChoices();
+    UpdateCommands();
+    FocusSearch();
+  }
+
+  private async Task PinAsync(long id)
+  {
+    if (_editing || _loading || _sending) return;
+    int generation = _generation;
+    _editing = true;
+    try
+    {
+      bool pinned = await _session.Data.Run(db => db.TogglePin(id));
+      if (_generation != generation) return;
+      await ReloadAsync();
+      Notify(pinned ? "已置顶，不会自动清理" : "已取消置顶");
+      FocusSearch();
+    }
+    catch (Exception e) { Fail("history.pin", e); }
+    finally { _editing = false; }
+  }
+
+  private async Task DeleteAsync(long id)
+  {
+    if (_editing || _loading || _sending) return;
+    int generation = _generation;
+    int index = History.SelectedIndex;
+    _editing = true;
+    try
+    {
+      var removed = await _session.Data.Run(db => db.Delete(new[] { id }));
+      if (_generation != generation) return;
+      _chosen.Remove(id);
+      _deleted = removed;
+      _undoTimer.Stop();
+      _undoTimer.Interval = TimeSpan.FromSeconds(6);
+      _undoTimer.Start();
+      await ReloadAsync(Math.Max(0, index));
+      if (generation != _generation) return;
+      Notify(removed.Count > 0 ? "已删除 1 条记录" : "记录已不存在", removed.Count > 0);
+      FocusSearch();
+    }
+    catch (Exception e) { Fail("history.delete", e, "删除失败，记录未更改"); }
+    finally { _editing = false; }
+  }
+
+  private void Undo(object sender, RoutedEventArgs e) => _ = UndoAsync();
+
+  private async Task UndoAsync()
+  {
+    if (_deleted == null || _editing || _sending) return;
+    var removed = _deleted;
+    int generation = _generation;
+    _editing = true;
+    try
+    {
+      int added = await _session.Data.Run(db => db.RestoreDeleted(removed));
+      if (generation != _generation) return;
+      _deleted = null;
+      _undoTimer.Stop();
+      await ReloadAsync();
+      Notify(added > 0 ? "已恢复记录" : "内容已在历史中");
+      FocusSearch();
+    }
+    catch (Exception e) { Fail("history.undo", e); }
+    finally { _editing = false; }
+  }
+
+  private void PreviewClicked(object sender, RoutedEventArgs e)
+  {
+    if (_loading || _sending) return;
+    var row = ((FrameworkElement)sender).DataContext as ClipRow ?? Selection;
+    if (row?.Item != null)
+    {
+      History.SelectedIndex = row.Index;
+      _ = PreviewAsync(row.Item.Id);
+    }
+  }
+
+  private async Task PreviewAsync(long id)
+  {
+    int generation = _generation;
+    try
+    {
+      var clip = await _session.Data.Run(s => s.Get(id));
+      if (generation != _generation || !InHistory || Selection?.Item?.Id != id) return;
+      if (clip == null) { Notify("记录已不存在"); await ReloadAsync(); return; }
+      SetPage(Preview, clip.Kind == ClipKind.Image ? "图片预览" : "文本预览");
+      await Preview.OpenAsync(clip);
+    }
+    catch (Exception error)
+    {
+      if (_generation == generation && !InHistory) ReturnToList();
+      Fail("preview", error, "无法预览这条记录");
+    }
+  }
+
+  private void Merge(object sender, RoutedEventArgs e) => _ = MergeAsync();
+
+  private async Task MergeAsync()
+  {
+    if (_chosen.Count == 0 || _loading || _sending) return;
+    int generation = _generation;
+    long[] ids = _chosen.ToArray();
+    try
+    {
+      string? text = await _session.Data.Run(db =>
+      {
+        var buffer = new StringBuilder();
+        foreach (long id in ids)
+        {
+          string? part = db.Get(id)?.Text;
+          if (part == null) return null;
+          if (buffer.Length != 0) buffer.AppendLine();
+          if (buffer.Length + part.Length > ClipboardMonitor.MaxTextLength) return "";
+          buffer.Append(part);
+        }
+        return buffer.ToString();
+      });
+      if (generation != _generation || !InHistory || !_chosen.SequenceEqual(ids)) return;
+      if (text == null) { CancelBatch(); Notify("部分记录已不存在，请重新选择"); return; }
+      if (text.Length == 0) { Notify("合并内容过长，请减少选择"); return; }
+      SetPage(Preview, "合并预览");
+      Preview.OpenMerged(text, ids.Length);
+    }
+    catch (Exception error) { Fail("merge", error); }
+  }
+
+  private void CopyClicked(object sender, RoutedEventArgs e)
+  {
+    if (Selection?.Item is { } selected) _ = CommitAsync(selected.Id, copyOnly: true);
+  }
+
+  private void CommitClicked(object sender, RoutedEventArgs e)
+  {
+    if (Selection?.Item is { } selected) _ = CommitAsync(selected.Id);
+  }
+
+  internal async Task CommitAsync(long id, bool copyOnly = false, string? temporary = null)
+  {
+    if (_released || _sending || _editing || _loading || !IsVisible || _session.Busy) return;
+    _sending = true;
+    int generation = _generation;
+    bool current() => generation == _generation && IsVisible && !_released;
+    var target = copyOnly || !CanPaste ? null : _target;
+    UpdateCommands();
+    try
+    {
+      uint before = ClipboardWriter.CurrentSequence;
+      ClipItem? clip = temporary == null ? await _session.Data.Run(db => db.Get(id)) : null;
+      if (!current()) return;
+      if (ClipboardWriter.CurrentSequence != before) { Notify("剪贴板已有新内容，本次已取消"); return; }
+      string? text = temporary ?? clip?.Text;
+      uint sequence;
+      if (text != null)
+        sequence = await ClipboardWriter.WriteTextAsync(_hwnd, text, current, before);
+      else if (clip?.Png != null)
+        sequence = await ClipboardWriter.WriteImageAsync(_hwnd, clip.Png, current, before);
+      else { Notify("记录已不存在"); return; }
+      if (!current()) return;
+      if (sequence == 0) { Notify("剪贴板有变化或响应太慢，已取消回贴"); return; }
+      PasteOutcome? result = null;
+      if (target != null)
+        result = await _session.Focus.TryPasteAsync(target, sequence, current);
+      if (!current()) return;
+      if (result == PasteOutcome.Sent && !_fixed) { Conceal(); return; }
+      if (Preview.IsVisible && !copyOnly && result == PasteOutcome.Sent)
+      {
+        CancelBatch();
+        ReturnToList();
+      }
+      UpdateTarget();
+      Notify(result switch
+      {
+        PasteOutcome.Sent => "已发送到 " + ClipRow.DisplayName(target!.ProcessName),
+        PasteOutcome.ClipboardChanged => "剪贴板已有新内容，未发送",
+        PasteOutcome.Unconfirmed => "发送结果不确定，请检查原输入框",
+        PasteOutcome.ModifiersHeld => "组合键尚未松开，已改为仅复制",
+        null => "已复制到剪贴板",
+        _ => "无法确认原输入框，已改为仅复制"
+      });
+    }
+    catch (Exception error) { Fail("clipboard.commit", error, "无法写入剪贴板，请重试"); }
+    finally
+    {
+      _sending = false;
+      UpdateCommands();
+      if (IsVisible && !IsActive && !_fixed && current()) Conceal();
+    }
+  }
+}

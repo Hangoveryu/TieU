@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>TieU</AssemblyName>
+    <RootNamespace>TieU.Desktop</RootNamespace>
+    <StartupObject>TieU.Desktop.Program</StartupObject>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>../../assets/tieu-2/tieu.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <ProjectReference Include="../TieU.Input/TieU.Input.csproj" />
+    <ProjectReference Include="../TieU.Capture/TieU.Capture.csproj" />
+    <ProjectReference Include="../TieU.Storage/TieU.Storage.csproj" />
+    <Resource Include="../../assets/tieu-2/icon-64.png" Link="Assets/Brand.png" />
+    <Resource Include="../../assets/tieu-2/icon-16.png" Link="Assets/Tray16.png" />
+    <Resource Include="../../assets/tieu-2/icon-32.png" Link="Assets/Tray32.png" />
+    <InternalsVisibleTo Include="TieU.Desktop.Tests" />
+  </ItemGroup>
+</Project>
