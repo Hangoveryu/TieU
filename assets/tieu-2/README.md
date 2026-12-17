@@ -2,7 +2,7 @@
 
 ![2.0 标识](icon-64.png)
 
-2026-12-17，以项目 [1.0.2 笑脸](../icon.png)为视觉参照，用内置 Image Gen 生成[透明底母版](master.png)。保留实际输出分辨率。从项目根运行 `pwsh -File scripts/build-icons.ps1` 重新打包 [Windows 多尺寸图标](tieu.ico)。程序包含 16、20、24、32、40、48、64、96、128、256 像素十档，标题栏和托盘另用对应 PNG。
+2026-12-17，以项目 [1.0.2 笑脸](https://github.com/Hangoveryu/TieU/blob/d6cae31/assets/icon.png)为视觉参照，用内置 Image Gen 生成[透明底母版](master.png)。保留实际输出分辨率。从项目根运行 `pwsh -File scripts/build-icons.ps1` 重新打包 [Windows 多尺寸图标](tieu.ico)。程序包含 16、20、24、32、40、48、64、96、128、256 像素十档，标题栏和托盘另用对应 PNG。
 
 ## 生成提示
 
