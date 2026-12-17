@@ -1,0 +1,252 @@
+using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+
+namespace TieU.Input;
+
+public sealed class FocusCoordinator : IDisposable
+{
+  private const int CaptureBudgetMs = 76;
+  private const int PasteBudgetMs = 430;
+  private const int LifetimeMs = 90000;
+  private readonly Dispatcher? dispatcher;
+  private readonly OwnerThread owner;
+  private readonly DispatcherTimer? expiry;
+  private readonly Func<int, Task> pause;
+  private readonly IFocusSystem system;
+  private readonly IEditorInspector inspector;
+  private CancellationTokenSource? session;
+  private FocusTarget? current;
+  private IDisposable? watch;
+  private bool disposed;
+  private bool posting;
+
+  public event Action? TargetInvalidated;
+
+  public FocusCoordinator() : this(new WindowsFocusSystem(), new EditorInspector(), Task.Delay, Dispatcher.CurrentDispatcher) { }
+
+  internal FocusCoordinator(IFocusSystem system, IEditorInspector inspector, Func<int, Task> pause, Dispatcher? dispatcher = null)
+  {
+    this.system = system;
+    this.inspector = inspector;
+    this.pause = pause;
+    this.dispatcher = dispatcher;
+    owner = new OwnerThread(dispatcher);
+    if (dispatcher == null) return;
+    expiry = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+    {
+      Interval = TimeSpan.FromMilliseconds(LifetimeMs)
+    };
+    expiry.Tick += Expired;
+  }
+
+  public void WarmUp()
+  {
+    dispatcher?.VerifyAccess();
+    if (!disposed) inspector.WarmUp();
+  }
+
+  public async Task<FocusTarget?> CaptureAsync()
+  {
+    dispatcher?.VerifyAccess();
+    Cancel();
+    if (disposed) return null;
+    long deadline = system.Now + CaptureBudgetMs;
+    var identity = system.Capture();
+    if (identity == null) return null;
+    var target = new FocusTarget(identity, () => system.Now);
+    current = target;
+    if (identity.Kind == EditorKind.None) return target;
+
+    session = new CancellationTokenSource();
+    var token = session.Token;
+    var pending = system.Watch(identity, () => Invalidate(target));
+    if (current != target || token.IsCancellationRequested)
+    {
+      pending?.Dispose();
+      return null;
+    }
+    watch = pending;
+    if (watch == null || system.Foreground(identity) != ActiveWindow.Target)
+      return LocationOnly(target);
+
+    if (identity.Kind == EditorKind.Automation)
+    {
+      int available = (int)Math.Max(0, deadline - system.Now);
+      var evidence = await inspector.InspectAsync(identity, available, token);
+      await owner;
+      if (token.IsCancellationRequested || current != target) return null;
+      if (system.Now >= deadline || evidence == null) return LocationOnly(target);
+      if (target.Anchor == null) target.Anchor = evidence.Bounds;
+      if (!evidence.Trusted) return LocationOnly(target);
+      target.Evidence = evidence;
+    }
+    if (current != target || token.IsCancellationRequested) return null;
+    if (system.Foreground(identity) != ActiveWindow.Target || !system.Matches(identity, true))
+      return LocationOnly(target);
+    if (current != target || token.IsCancellationRequested) return null;
+    Refresh(target);
+    return target;
+  }
+
+  public async Task<PasteOutcome> TryPasteAsync(FocusTarget target, uint clipboardSequence, Func<bool> stillValid)
+  {
+    dispatcher?.VerifyAccess();
+    if (posting) return PasteOutcome.Busy;
+    if (disposed || current != target || target == null || stillValid == null || session == null)
+      return PasteOutcome.Cancelled;
+
+    posting = true;
+    try
+    {
+      var outcome = await CommitAsync(target, clipboardSequence, stillValid, session.Token);
+      await owner;
+      if (current == target)
+      {
+        if (outcome == PasteOutcome.Sent && target.CanPaste) Refresh(target);
+        else if (outcome is PasteOutcome.Blocked or PasteOutcome.TargetChanged or PasteOutcome.Unconfirmed or PasteOutcome.TimedOut ||
+                 !target.CanPaste) Invalidate(target);
+      }
+      return outcome;
+    }
+    finally { posting = false; }
+  }
+
+  private async Task<PasteOutcome> CommitAsync(FocusTarget target, uint sequence, Func<bool> valid, CancellationToken token)
+  {
+    var window = target.Identity;
+    long deadline = system.Now + PasteBudgetMs;
+    PasteOutcome? Guard(bool requireTarget)
+    {
+      if (token.IsCancellationRequested || current != target) return PasteOutcome.Cancelled;
+      if (!valid() || token.IsCancellationRequested) return PasteOutcome.Cancelled;
+      if (!target.CanPaste || system.Now >= deadline) return PasteOutcome.TimedOut;
+      if (sequence == 0 || sequence != system.ClipboardSequence) return PasteOutcome.ClipboardChanged;
+      var front = system.Foreground(window);
+      if (front == ActiveWindow.Other || (requireTarget && front != ActiveWindow.Target))
+        return PasteOutcome.TargetChanged;
+      return null;
+    }
+
+    if (Guard(false) is PasteOutcome first) return first;
+    // Alt+数字等面板命令可能仍按住修饰键。只等待松开，不生成释放用户按键的事件。
+    long keyLimit = system.Now + 180;
+    while (system.ModifiersHeld)
+    {
+      if (system.Now >= keyLimit) return PasteOutcome.ModifiersHeld;
+      await pause(10);
+      await owner;
+      if (Guard(false) is PasteOutcome obsolete) return obsolete;
+    }
+
+    if (!system.Matches(window, false)) return PasteOutcome.TargetChanged;
+    if (Guard(false) is PasteOutcome invalid) return invalid;
+    if (system.Foreground(window) == ActiveWindow.Self)
+    {
+      if (!system.Activate(window)) return PasteOutcome.Blocked;
+      long activationLimit = Math.Min(deadline, system.Now + 120);
+      while (true)
+      {
+        if (Guard(false) is PasteOutcome changed) return changed;
+        if (system.Now >= activationLimit) return PasteOutcome.TimedOut;
+        if (system.Foreground(window) == ActiveWindow.Target)
+        {
+          var focus = system.ReadFocus(window);
+          if (focus == RestoredFocus.Different) return PasteOutcome.TargetChanged;
+          if (focus == RestoredFocus.Exact) break;
+        }
+        // 跨线程激活已生效时，原输入框可能还没收到 WM_SETFOCUS。只在焦点为空时短等。
+        await pause(8);
+        await owner;
+      }
+    }
+
+    if (Guard(true) is PasteOutcome foreground) return foreground;
+    if (window.Kind == EditorKind.Automation)
+    {
+      int budget = (int)Math.Min(90, Math.Max(0, deadline - system.Now));
+      var live = await inspector.InspectAsync(window, budget, token);
+      await owner;
+      if (Guard(true) is PasteOutcome stale) return stale;
+      if (target.Evidence?.Identifies(live) != true) return PasteOutcome.TargetChanged;
+    }
+    if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
+    if (Guard(true) is PasteOutcome reason) return reason;
+    if (system.ModifiersHeld) return PasteOutcome.ModifiersHeld;
+    int remaining = (int)Math.Min(110, deadline - system.Now);
+    if (remaining <= 0) return PasteOutcome.TimedOut;
+
+    // 唯一发送点在 UI 线程。后台识别、取消回调和超时任务都没有发键能力。
+    return system.Send(window, sequence, (uint)remaining);
+  }
+
+  private void Refresh(FocusTarget target)
+  {
+    target.Refresh(system.Now + LifetimeMs);
+    expiry?.Stop();
+    expiry?.Start();
+  }
+
+  private void Expired(object? sender, EventArgs args)
+  {
+    if (current is { CanPaste: false } target) Invalidate(target);
+  }
+
+  private FocusTarget? LocationOnly(FocusTarget target)
+  {
+    if (current != target) return null;
+    Cancel();
+    return target;
+  }
+
+  private void Invalidate(FocusTarget target)
+  {
+    if (target != current) return;
+    Cancel();
+    if (dispatcher == null) TargetInvalidated?.Invoke();
+    else if (!dispatcher.HasShutdownStarted)
+    {
+      // WinEvent 回调只撤销资格，界面通知放回消息队列，避免在系统回调栈上进入应用代码。
+      dispatcher.BeginInvoke(new Action(() =>
+      {
+        if (!disposed && current == null) TargetInvalidated?.Invoke();
+      }));
+    }
+  }
+
+  public void Cancel()
+  {
+    dispatcher?.VerifyAccess();
+    expiry?.Stop();
+    current?.Revoke();
+    current = null;
+    watch?.Dispose();
+    watch = null;
+    var retiring = session;
+    session = null;
+    retiring?.Cancel();
+    retiring?.Dispose();
+  }
+
+  public void Dispose()
+  {
+    dispatcher?.VerifyAccess();
+    if (disposed) return;
+    disposed = true;
+    Cancel();
+    if (expiry != null) expiry.Tick -= Expired;
+    inspector.Dispose();
+    TargetInvalidated = null;
+  }
+
+  // 由 Win32 回调进入时不一定有 WPF SynchronizationContext。取消钩子和最终投递必须回到创建线程。
+  private readonly struct OwnerThread(Dispatcher? thread) : INotifyCompletion
+  {
+    public OwnerThread GetAwaiter() => this;
+    public bool IsCompleted => thread == null || thread.CheckAccess();
+    public void OnCompleted(Action continuation) => thread!.BeginInvoke(DispatcherPriority.Input, continuation);
+    public void GetResult() => thread?.VerifyAccess();
+  }
+}
