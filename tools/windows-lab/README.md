@@ -19,7 +19,9 @@ python -X utf8 tools/windows-lab/desktop.py
 
 2.1.0 的 `python -B -X utf8 tools/windows-lab/panel.py` 在私有窗口站运行原生面板，生成 `theme-picker-*.png`、六组 `theme-*-light.png` 与 `theme-*-dark.png`，并检查快速切换、保存重开、紧凑窗口、文本对比度和高对比度资源。缩放截图来自 WPF 渲染，不改系统 DPI。详见[主题验证](../../docs/2.1.0预设主题验证.md)。
 
-2.0.4 增加图片附带文件列表的采集回归。`python -B -X utf8 tools/windows-lab/clipboard.py` 使用 Win32 发送端，加 `--qt` 后由 PyQt5 提供其中一份图片和本地文件 URL 的组合。文件名均为合成值，不创建文件。检查延迟渲染时未请求文件列表、私密组合未请求图片、允许的图片只记录一次。`panel.py` 另用独立历史库验证原图和预览。
+2.1.2 在私有窗口站内使用 Windows Shell 的 IDataObject 复制合成 PNG，检查只提供 CF_HDROP 时的采集和原文件列表。运行 `python -B -X utf8 tools/windows-lab/clipboard.py`，再加 `--qt` 检查 Qt 提供的文件列表和附带文字。用例只在本次 `out/lab` 子目录创建合成文件，要求支持目录联接和硬链接。没有创建文件符号链接的权限时单独报告跳过。`panel.py` 使用独立历史库，在移走原文件后检查缩略图、预览和 Ctrl+C 输出的图片像素。
+
+2.0.4 增加图片附带文件列表的采集回归。上述两个发送端均复查同时提供图片和文件列表的情况，检查内存图片优先、延迟渲染时不请求附带的文件列表、私密组合不请求图片、允许的图片只记录一次。
 
 2.0.3 另提供可选的 `python -B -X utf8 tools/windows-lab/qt-images.py`。先完成 Release 构建。仅测试环境需要 PyQt5 和 pywin32。用私有站的合成图片比较立即粘贴和等待读取线程释放剪贴板的行为，校验收到的图片数量和像素。焦点和发键边界由替身控制，只有自建 QTextEdit 接收 Qt 本地按键事件。详见[图片回贴验证](../../docs/2.0.3图片回贴验证.md)。
 

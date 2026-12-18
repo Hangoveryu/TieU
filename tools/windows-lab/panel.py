@@ -1,12 +1,15 @@
 """Run the WPF integration test in an isolated window station."""
 
+import io
 import time
 from pathlib import Path
 
 import win32clipboard as cb
+import win32con as flags
 import win32event
 import win32gui
 import win32process
+from PIL import Image
 
 import station
 import desktop
@@ -31,16 +34,36 @@ def test_panel():
             if index < 5 and (folder / f"privacy-{index}").is_file():
                 desktop.put(f"隔离面板测试内容-{index}", owner)
                 index += 1
-            elif index == 5 and (folder / "privacy-5").is_file():
+            elif index in (5, 6) and (folder / f"privacy-{index}").is_file():
                 station.verify()
-                image = (station.root / "assets/tieu-2/icon-64.png").read_bytes()
+                image = (station.root / "assets/tieu-2/icon-64.png").read_bytes() if index == 5 else None
                 cb.OpenClipboard(owner)
                 try:
                     cb.EmptyClipboard()
-                    put_files()
-                    cb.SetClipboardData(cb.RegisterClipboardFormat("PNG"), image)
+                    if image is not None:
+                        put_files()
+                        cb.SetClipboardData(cb.RegisterClipboardFormat("PNG"), image)
+                    else:
+                        put_files(effect=5, paths=[folder / "合成 图片.PNG"])
                 finally:
                     cb.CloseClipboard()
+                index += 1
+            elif index == 7 and (folder / "privacy-7").is_file():
+                station.verify()
+                cb.OpenClipboard(owner)
+                try:
+                    if cb.IsClipboardFormatAvailable(flags.CF_HDROP):
+                        raise AssertionError("snapshot re-copy exported file paths")
+                    exported = cb.GetClipboardData(cb.RegisterClipboardFormat("PNG"))
+                    dib = cb.GetClipboardData(flags.CF_DIB)
+                finally:
+                    cb.CloseClipboard()
+                with Image.open(io.BytesIO(exported)) as actual, Image.open(folder / "moved.png") as expected:
+                    if actual.size != expected.size or actual.convert("RGBA").tobytes() != expected.convert("RGBA").tobytes():
+                        raise AssertionError("snapshot re-copy changed pixels")
+                    if len(dib) < 40 + actual.width * actual.height * 4:
+                        raise AssertionError("snapshot re-copy truncated DIB")
+                (folder / "snapshot-verified").touch()
                 index += 1
         if win32process.GetExitCodeProcess(handle):
             raise RuntimeError("WPF test failed")

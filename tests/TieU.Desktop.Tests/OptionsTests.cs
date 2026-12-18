@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using Microsoft.Win32;
 using Microsoft.Data.Sqlite;
 using TieU.Desktop.Services;
@@ -40,6 +41,30 @@ internal static partial class Program
     Check(prefs.WindowPaste && (await data.Run(Preferences.Read)).WindowPaste,
       "persist enabled window compatibility");
     await Click(settings.PrivacyTab);
+    var imageFiles = settings.ImageFiles;
+    Check(custom.CaptureImageFiles && prefs.CapturePolicy.CaptureImageFiles &&
+      imageFiles is { IsVisible: true, IsEnabled: true, IsChecked: true },
+      "image file capture available by default on an existing profile");
+    double width = panel.Width, height = panel.Height;
+    panel.Width = panel.MinWidth;
+    panel.Height = panel.MinHeight;
+    panel.UpdateLayout();
+    var fileOptions = settings.FileOptions;
+    fileOptions.BringIntoView();
+    await Snap(panel, "privacy-compact");
+    var position = fileOptions.TranslatePoint(new Point(), settings.Scroller);
+    Check(position.X >= -1 && position.X + fileOptions.ActualWidth <= settings.Scroller.ViewportWidth + 1 &&
+      position.Y >= -1 && position.Y + fileOptions.ActualHeight <= settings.Scroller.ViewportHeight + 1,
+      "image file switch and hint fit the smallest privacy viewport");
+    panel.Width = width;
+    panel.Height = height;
+    settings.Scroller.ScrollToTop();
+    await Click(settings.Images);
+    Check(!imageFiles.IsEnabled && imageFiles.IsChecked == true && prefs.CaptureImageFiles &&
+      !prefs.CapturePolicy.CaptureImageFiles, "master off disables but retains file choice");
+    await Click(settings.Images);
+    Check(imageFiles.IsEnabled && imageFiles.IsChecked == true && prefs.CapturePolicy.CaptureImageFiles,
+      "master on restores previous file choice");
     using (var hold = new ManualResetEventSlim())
     {
       var delayed = data.Execute(_ =>
@@ -48,6 +73,9 @@ internal static partial class Program
       });
       try
       {
+        await Click(imageFiles);
+        Check(prefs.CapturePolicy.CaptureImages && !prefs.CapturePolicy.CaptureImageFiles,
+          "file opt-out applies immediately and keeps normal image capture");
         await Click(settings.Images);
         await Click(settings.Source);
         Check(!prefs.CaptureImages && !prefs.RememberSource, "immediate capture switches");
@@ -64,6 +92,7 @@ internal static partial class Program
       await delayed;
     }
     var saved = await data.Run(Preferences.Read);
+    Check(!saved.CaptureImageFiles, "persist separate file opt-out");
     Check(saved.ProtectSecrets && !saved.CaptureImages && !saved.RememberSource &&
       saved.IsPaused && saved.Excluded == prefs.Excluded, "all changes persisted");
     await Click(settings.Pause);
@@ -71,6 +100,9 @@ internal static partial class Program
     settings.Excluded.Clear();
     await Click(settings.SaveNames);
     await Click(settings.Images);
+    Check(imageFiles.IsEnabled && imageFiles.IsChecked == false, "master on respects prior file opt-out");
+    await Click(imageFiles);
+    Check((await data.Run(Preferences.Read)).CapturePolicy.CaptureImageFiles, "persist renewed file consent");
     await Click(settings.Source);
     await Click(settings.DataTab);
     await Click(settings.Five);
@@ -106,11 +138,11 @@ internal static partial class Program
     }
     await data.Execute(db => db.SetSetting("theme_preset", "sky"));
     await data.Execute(db => db.SetSetting("retention_days", "5"));
-    string[] flags = { "source", "images", "paste", "window_paste", "protect" };
+    string[] flags = { "source", "images", "image_files", "paste", "window_paste", "protect" };
     foreach (string flag in flags)
       await data.Execute(db => db.SetSetting(flag, "damaged"));
     var invalidFlags = await data.Run(Preferences.Read);
-    Check(!invalidFlags.RememberSource && !invalidFlags.CaptureImages &&
+    Check(!invalidFlags.RememberSource && !invalidFlags.CaptureImages && !invalidFlags.CaptureImageFiles &&
       !invalidFlags.AutoPaste && !invalidFlags.WindowPaste && invalidFlags.ProtectSecrets, "damaged flags fail closed");
     foreach (string flag in flags)
       await data.Execute(db => db.SetSetting(flag, "1"));
@@ -134,7 +166,7 @@ internal static partial class Program
     await Task.WhenAll(pause, resume, latest);
     Check(prefs.IsPaused && (await data.Run(Preferences.Read)).IsPaused, "racing pause requests");
     await session.PauseAsync(0);
-    Check(prefs.Excluded == "" && prefs.CaptureImages && prefs.RememberSource &&
+    Check(prefs.Excluded == "" && prefs.CaptureImages && prefs.CaptureImageFiles && prefs.RememberSource &&
       !prefs.IsPaused, "normal recording profile");
     Log.WriteLine("PASS settings persistence, rapid toggles, privacy and suspend sequencing");
   }

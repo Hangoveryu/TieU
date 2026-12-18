@@ -12,10 +12,12 @@ from PIL import Image
 import station
 
 
-def put_files(effect=None):
+def put_files(effect=None, paths=None):
     station.verify()
-    # DROPFILES with one synthetic Unicode name. No file is created.
-    names = ("C:\\TieULab\\合成样本.png\0\0").encode("utf-16-le")
+    # Only disposable files in this private lab. Most combinations need no real file.
+    if paths is None:
+        paths = [station.lab / station.station_name() / "不存在.png"]
+    names = ("\0".join(map(str, paths)) + "\0\0").encode("utf-16-le")
     cb.SetClipboardData(flags.CF_HDROP, struct.pack("<IiiII", 20, 0, 0, 0, 1) + names)
     if effect is not None:
         cb.SetClipboardData(cb.RegisterClipboardFormat("Preferred DropEffect"), struct.pack("<I", effect))
@@ -23,6 +25,11 @@ def put_files(effect=None):
 
 def run_private():
     station.verify()
+    import _winapi
+    import pythoncom
+    from win32com.shell import shell
+
+    pythoncom.OleInitialize()
     qt = None
     if sys.argv[1:] == ["--qt"]:
         from PyQt5.QtCore import QMimeData, QUrl, qVersion
@@ -36,6 +43,26 @@ def run_private():
     work = station.lab / (station.station_name() + "-exchange")
     work.mkdir()
     data = (station.root / "assets/tieu-2/icon-256.png").read_bytes()
+    sample = work / "合成 图片.PNG"
+    sample.write_bytes(data)
+    (work / "broken.png").write_bytes(b"invalid image data")
+    (work / "folder.png").mkdir()
+    (work / "target.png").write_bytes(data)
+    (work / "hardlink.png").hardlink_to(work / "target.png")
+    (work / "real").mkdir()
+    (work / "real" / "inside.png").write_bytes(data)
+    _winapi.CreateJunction(str(work / "real"), str(work / "junction"))
+    try:
+        (work / "link.png").symlink_to(sample)
+    except OSError as error:
+        if error.winerror != 1314:
+            raise
+        print("SKIP file symlink creation needs permission")
+    with (work / "huge.png").open("xb") as file:
+        file.truncate(32 * 1024 * 1024 + 1)
+    others = [work / ("第二张." + ext) for ext in ["jpg", "bmp", "gif"]]
+    for index, path in enumerate(others):
+        Image.new("RGB", (80 + index, 50), "#635122").save(path)
     raw = io.BytesIO()
     Image.new("RGB", (321, 137), "#6A4D33").save(raw, format="BMP")
     dib = raw.getvalue()[14:]
@@ -81,13 +108,15 @@ def run_private():
         window_class.hInstance, None
     )
 
-    def put(text=None, fmt=None, img=None, delayed=None, files=False, effect=None):
+    def put(text=None, fmt=None, img=None, delayed=None, files=False, effect=None, paths=None):
         station.verify()
         cb.OpenClipboard(sender)
         try:
             cb.EmptyClipboard()
-            if files:
-                put_files(effect)
+            if files or paths:
+                put_files(effect, paths)
+            elif effect is not None:
+                cb.SetClipboardData(cb.RegisterClipboardFormat("Preferred DropEffect"), struct.pack("<I", effect))
             if fmt:
                 cb.SetClipboardData(fmt, bytes(4))
             if text is not None:
@@ -127,7 +156,7 @@ def run_private():
         elif name == "files_dib" and qt:
             # Let Qt choose the Windows formats and lazily render its own image.
             payload = QMimeData()
-            payload.setUrls([QUrl.fromLocalFile("C:/TieULab/synthetic.png")])
+            payload.setUrls([QUrl.fromLocalFile(str(sample))])
             picture = QImage(321, 137, QImage.Format_RGB32)
             picture.fill(0xFF6A4D33)
             payload.setImageData(picture)
@@ -169,6 +198,58 @@ def run_private():
             put(files=True, delayed=png)
         elif name == "verify_requests":
             require(requested == [png], "unexpected rendering of a file list or blocked image")
+        elif name == "shell_image":
+            # Use the Windows Shell's real IDataObject, with an isolated OLE clipboard.
+            pidl, _ = shell.SHParseDisplayName(str(sample), 0)
+            folder = shell.SHGetDesktopFolder().BindToObject(pidl[:-1], None, shell.IID_IShellFolder)
+            _, obj = folder.GetUIObjectOf(0, [pidl[-1:]], pythoncom.IID_IDataObject, 0)
+            pythoncom.OleSetClipboard(obj)
+            offered = [bool(cb.IsClipboardFormatAvailable(f)) for f in (flags.CF_HDROP, png, flags.CF_DIB, 17)]
+            print("Windows Shell HDROP / PNG / DIB / DIBV5", offered)
+            require(offered == [True, False, False, False], "expected a file-only Windows Shell copy")
+        elif name == "shell_verify":
+            cb.OpenClipboard(sender)
+            try:
+                require(cb.GetClipboardData(flags.CF_HDROP) == (str(sample),), "file copy changed")
+                require(not cb.IsClipboardFormatAvailable(png), "listener replaced the clipboard")
+            finally:
+                cb.CloseClipboard()
+        elif name == "local_batch":
+            put(paths=others, effect=5)
+        elif name == "local_chat" and qt:
+            payload = QMimeData()
+            payload.setUrls([QUrl.fromLocalFile(str(sample))])
+            payload.setText("合成图片")
+            qt.clipboard().setMimeData(payload)
+            require(cb.IsClipboardFormatAvailable(flags.CF_HDROP), "Qt file list missing")
+            require(not any(cb.IsClipboardFormatAvailable(f) for f in (png, flags.CF_DIB, 17)), "Qt offered pixels")
+            print("Qt file list with caption, no pixels")
+        elif name == "local_chat":
+            put("合成图片", paths=[sample])
+        elif name == "local_disabled_image":
+            put(paths=[sample], img=flags.CF_DIB)
+        elif name == "local_partial":
+            put(paths=[work / "broken.png", work / "huge.png", work / "missing.jpg", sample])
+        elif name == "local_path_text":
+            put(str(sample))
+        elif name == "local_mixed":
+            put(paths=[sample, work / "不是图片.txt"])
+        elif name == "local_excess":
+            put(paths=[sample] * 11)
+        elif name.startswith("local_blocked_"):
+            put("合成图片", paths=[sample])
+        elif name == "local_cut":
+            put(effect=2, delayed=flags.CF_HDROP)
+        elif name == "local_private":
+            put(fmt=excluded, delayed=flags.CF_HDROP)
+        elif name == "local_optout":
+            put(fmt=history, delayed=flags.CF_HDROP)
+        elif name == "local_secret":
+            put("验证码 3421", delayed=flags.CF_HDROP)
+        elif name.startswith("local_delayed_"):
+            put(delayed=flags.CF_HDROP)
+        elif name == "local_verify":
+            require(requested == [png], "blocked file list triggered delayed rendering")
         elif name in ("mixed_regular", "mixed_no_dib", "mixed_no_png"):
             put("regular", img=png if name == "mixed_no_png" else flags.CF_DIB)
         elif name == "optout_even_unprotected":

@@ -62,6 +62,8 @@ public partial class SettingsView : UserControl
     WindowPaste.IsChecked = Prefs.WindowPaste;
     Source.IsChecked = Prefs.RememberSource;
     Images.IsChecked = Prefs.CaptureImages;
+    ImageFiles.IsEnabled = Prefs.CaptureImages;
+    ImageFiles.IsChecked = Prefs.CaptureImageFiles;
     Protection.IsChecked = Prefs.ProtectSecrets;
     Motion.IsChecked = Prefs.Motion;
     if (Prefs.Theme == "dark") NightTheme.IsChecked = true;
@@ -159,20 +161,21 @@ public partial class SettingsView : UserControl
     bool enabled = ((CheckBox)sender).IsChecked == true;
     string key = sender == Motion ? "motion" : sender == Protection ? "protect" :
       sender == Source ? "source" : sender == Images ? "images" :
-      sender == WindowPaste ? "window_paste" : "paste";
+      sender == ImageFiles ? "image_files" : sender == WindowPaste ? "window_paste" : "paste";
     await SetAsync(key, enabled ? "1" : "0", () =>
     {
       if (sender == Motion) Prefs.Motion = enabled;
       else if (sender == Protection) Prefs.ProtectSecrets = enabled;
       else if (sender == Source) Prefs.RememberSource = enabled;
       else if (sender == Images) Prefs.CaptureImages = enabled;
+      else if (sender == ImageFiles) Prefs.CaptureImageFiles = enabled;
       else
       {
         if (sender == WindowPaste) Prefs.WindowPaste = enabled;
         else Prefs.AutoPaste = enabled;
         if (!enabled) _session.Focus.Cancel();
       }
-    }, sender == Protection || sender == Source || sender == Images);
+    }, sender == Protection || sender == Source || sender == Images || sender == ImageFiles);
   }
 
   private async void PauseClick(object sender, RoutedEventArgs e) =>

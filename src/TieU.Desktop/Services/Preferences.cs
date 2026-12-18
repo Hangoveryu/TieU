@@ -16,6 +16,7 @@ internal sealed class Preferences
   public bool ProtectSecrets { get; set; } = true;
   public bool RememberSource { get; set; } = true;
   public bool CaptureImages { get; set; } = true;
+  public bool CaptureImageFiles { get; set; } = true;
   public bool AutoPaste { get; set; } = true;
   public bool WindowPaste { get; set; } = true;
   public bool Motion { get; set; } = true;
@@ -26,7 +27,8 @@ internal sealed class Preferences
   public long PauseUntil { get; set; }
   public bool IsPaused => PauseUntil > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-  public CapturePolicy CapturePolicy => new(IsPaused, ProtectSecrets, RememberSource, CaptureImages, Excluded);
+  public CapturePolicy CapturePolicy =>
+    new(IsPaused, ProtectSecrets, RememberSource, CaptureImages, Excluded, CaptureImageFiles);
 
   public static Preferences Read(ClipStore db)
   {
@@ -51,6 +53,7 @@ internal sealed class Preferences
     // Missing values use first-run defaults. A damaged opt-out is never consent.
     p.RememberSource = db.GetSetting("source") is null or "1";
     p.CaptureImages = db.GetSetting("images") is null or "1";
+    p.CaptureImageFiles = db.GetSetting("image_files") is null or "1";
     p.AutoPaste = db.GetSetting("paste") is null or "1";
     p.WindowPaste = db.GetSetting("window_paste") is null or "1";
     p.Motion = db.GetSetting("motion") != "0";

@@ -29,14 +29,16 @@ public sealed class CapturePolicy
   public bool ProtectSecrets { get; }
   public bool RememberSource { get; }
   public bool CaptureImages { get; }
+  public bool CaptureImageFiles { get; }
 
   public CapturePolicy(bool paused = false, bool protectSecrets = true, bool rememberSource = true,
-    bool captureImages = true, string excluded = "")
+    bool captureImages = true, string excluded = "", bool captureImageFiles = true)
   {
     Paused = paused;
     ProtectSecrets = protectSecrets;
     RememberSource = rememberSource;
     CaptureImages = captureImages;
+    CaptureImageFiles = captureImages && captureImageFiles;
     _excluded = new HashSet<string>(ParseExclusions(excluded), StringComparer.OrdinalIgnoreCase);
   }
 

@@ -210,6 +210,7 @@ public sealed class ClipboardMonitor : IDisposable
     string foreground = AppName(GetForegroundWindow());
     // Even reading a privacy format via GetClipboardData may trigger delayed rendering.
     if (policy.Blocks(source, foreground)) return null;
+    bool knownOwner = source.Length != 0;
     if (source.Length == 0) source = foreground;
     if (!policy.RememberSource) source = string.Empty;
 
@@ -219,6 +220,7 @@ public sealed class ClipboardMonitor : IDisposable
       if (IsClipboardFormatAvailable(Png)) format = Png;
       else if (IsClipboardFormatAvailable(DibV5)) format = DibV5;
       else if (IsClipboardFormatAvailable(Dib)) format = Dib;
+      else if (policy.CaptureImageFiles && knownOwner && IsClipboardFormatAvailable(Files)) format = Files;
     }
     bool hasImage = format != 0;
     if (IgnoreByFormat(hasImage) || _stopped || policy != _policy || owner != GetClipboardOwner()) return null;
@@ -235,6 +237,7 @@ public sealed class ClipboardMonitor : IDisposable
 
     if (_packets.Count >= _packets.BoundedCapacity) throw new QueueFullException();
     int limit = format == UnicodeText ? (MaxTextLength + 1) * 2 + 64 :
+      format == Files ? ImageFileDrop.MaxBytes :
       format == Png ? ImageCodec.MaxPng : ImageCodec.MaxDib;
     var payload = ReadBlock(format, limit, BufferLimit - Volatile.Read(ref _bytes));
     // A delayed render can change the sequence. Never keep a clipboard handle beyond this lock.
@@ -249,8 +252,7 @@ public sealed class ClipboardMonitor : IDisposable
   private static bool IgnoreByFormat(bool hasImage)
   {
     if (IsClipboardFormatAvailable(Exclude) || IsClipboardFormatAvailable(Ignore)) return true;
-    // Chat clients can offer both pixels and a file list for one picture. Never request
-    // CF_HDROP itself, open a file or fall back to saving its accompanying path as text.
+    // A disabled or ineligible file copy must never fall back to its text representation.
     bool files = IsClipboardFormatAvailable(Files);
     if (files && !hasImage) return true;
     // An opt-out or malformed opt-in takes precedence over all other formats.
@@ -301,6 +303,11 @@ public sealed class ClipboardMonitor : IDisposable
       try
       {
         if (_stopped || packet.Policy != _policy) continue;
+        if (packet.Format == Files)
+        {
+          CaptureFiles(packet);
+          continue;
+        }
         string? text = null;
         ClipImage? image = null;
         if (packet.Format == UnicodeText)
@@ -312,17 +319,39 @@ public sealed class ClipboardMonitor : IDisposable
         {
           image = packet.Format == Png ? ImageCodec.FromClipboardPng(packet.Payload) : ImageCodec.FromDib(packet.Payload);
         }
-        if (_stopped || packet.Policy != _policy) continue;
-        try
-        {
-          _onItem(new CapturedItem(text, image, packet.Source, packet.Timestamp, packet.Policy)).GetAwaiter().GetResult();
-        }
-        catch (Exception) { Report(CaptureIssue.SaveFailed); }
+        Deliver(packet, text, image);
       }
       catch (ImageCodec.ImageLimitException) { Report(CaptureIssue.TooLarge); }
       catch (Exception) { Report(CaptureIssue.BadFormat); }
       finally { Interlocked.Add(ref _bytes, -packet.Payload.Length); }
     }
+  }
+
+  private void CaptureFiles(Packet packet)
+  {
+    // Never keep a file handle across decoding or a potentially slow database save.
+    foreach (string path in ImageFileDrop.Parse(packet.Payload))
+    {
+      if (_stopped || packet.Policy != _policy) return;
+      try
+      {
+        var bytes = LocalImageFile.Read(path);
+        if (bytes == null || _stopped || packet.Policy != _policy) continue;
+        Deliver(packet, null, ImageFileCodec.Decode(bytes, Path.GetExtension(path)));
+      }
+      catch (ImageCodec.ImageLimitException) { Report(CaptureIssue.TooLarge); }
+      catch (Exception) { Report(CaptureIssue.BadFormat); }
+    }
+  }
+
+  private void Deliver(Packet packet, string? text, ClipImage? image)
+  {
+    if (_stopped || packet.Policy != _policy) return;
+    try
+    {
+      _onItem(new CapturedItem(text, image, packet.Source, packet.Timestamp, packet.Policy)).GetAwaiter().GetResult();
+    }
+    catch (Exception) { Report(CaptureIssue.SaveFailed); }
   }
 
   private void Report(CaptureIssue issue)

@@ -55,11 +55,9 @@ public static class ImageCodec
     return MakeImage(bytes, bitmap);
   }
 
-  public static ClipImage FromDib(byte[] dib)
-  {
-    var pixels = BitmapInterop.Decode(dib);
-    return MakeImage(Encode(pixels), pixels);
-  }
+  public static ClipImage FromDib(byte[] dib) => FromPixels(BitmapInterop.Decode(dib));
+
+  internal static ClipImage FromPixels(BitmapSource pixels) => MakeImage(Encode(pixels), pixels);
 
   public static BitmapSource Decode(byte[] png) => Read(png, false, out _, out _);
 

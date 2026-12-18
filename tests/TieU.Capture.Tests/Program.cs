@@ -15,7 +15,7 @@ using static TieU.Capture.ClipboardNative;
 
 namespace TieU.Capture.Tests;
 
-internal static class Program
+internal static partial class Program
 {
   private static int _checks;
   private static string _lab = "";
@@ -32,9 +32,12 @@ internal static class Program
     try
     {
       PureTests();
+      ImageFileCodecTests();
+      ImageFileDropTests();
       if (args.SequenceEqual(new[] { "--private" }))
       {
         AssertPrivate();
+        LocalFileTests();
         using var writer = new HwndSource(new HwndSourceParameters("Test Writer")
         {
           ParentWindow = new IntPtr(-3), WindowStyle = 0
@@ -430,6 +433,43 @@ internal static class Program
     await Step("verify_requests");
     Check(seen.Skip(33).All(item => item.Image?.Png.SequenceEqual(Icon) == true && item.Text == null),
       "deferred file list stays unread, deferred image captured once");
+    await Expect("shell_image", 36);
+    Check(seen.Last().Image?.Png.SequenceEqual(Icon) == true && seen.Last().Text == null,
+      "Windows Shell file copy must save the picture, not its name");
+    await Step("shell_verify");
+    await Expect("local_batch", 39);
+    Check(seen.Skip(36).Select(x => x.Image?.Width ?? 0).SequenceEqual(new[] { 80, 81, 82 }),
+      "JPEG, BMP and GIF each captured once");
+    await Expect("local_chat", 40);
+    Check(seen.Last().Image?.Png.SequenceEqual(Icon) == true && seen.Last().Text == null,
+      "image-only file list with a caption and no shell preference");
+    foreach (var name in new[] { "local_mixed", "local_excess", "local_cut", "local_private", "local_optout", "local_secret" })
+      await Step(name);
+    await Task.Delay(130);
+    Check(seen.Count == 40, "mixed files, oversized batches, cuts and protected content skipped");
+    int seenIndex = 0;
+    foreach (var policy in new[] { new CapturePolicy(captureImageFiles: false), new CapturePolicy(captureImages: false),
+      new CapturePolicy(excluded: seen.First().Source), new CapturePolicy(paused: true) })
+    {
+      monitor.Configure(policy);
+      await Step("local_blocked_" + seenIndex);
+      await Step("local_delayed_" + seenIndex++);
+      await Task.Delay(100);
+      Check(seen.Count == 40, "disabled file capture must not save a file or associated text");
+    }
+    await Step("local_verify");
+    monitor.Configure(new CapturePolicy(captureImageFiles: false));
+    await Expect("local_disabled_image", 41);
+    Check(seen.Last().Image?.Width == 321, "file opt-out leaves embedded pictures enabled");
+    monitor.Configure(new CapturePolicy());
+    await Expect("local_partial", 42);
+    Check(seen.Last().Image?.Png.SequenceEqual(Icon) == true && seen.Last().Text == null,
+      "valid picture after corrupt, oversized and missing files");
+    Check(errors.TryDequeue(out var bad) && bad == CaptureIssue.BadFormat &&
+      errors.TryDequeue(out var large) && large == CaptureIssue.TooLarge, "per-file error categories");
+    await Expect("local_path_text", 43);
+    Check(seen.Last().Image == null && seen.Last().Text == Path.Combine(_lab, "合成 图片.PNG"),
+      "a plain text path remains text");
     Check(await ClipboardWriter.WriteImageAsync(hwnd, Animated, () => true) != 0, "publish safe static frame");
     await Step("check_animation");
     await Step("slow_owner");
@@ -446,7 +486,7 @@ internal static class Program
     monitor.Dispose();
     await Step("after_close");
     await Task.Delay(140);
-    Check(seen.Count == 35, "stopped");
+    Check(seen.Count == 43, "stopped");
     Log("Private delivery: 20/20 ordered, image/text/markers/pause/close passed.");
   }
 }

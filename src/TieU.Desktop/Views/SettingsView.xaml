@@ -201,7 +201,7 @@
           <TextBlock x:Name="Version" Style="{StaticResource Hint}" Margin="3,3,3,0" />
         </StackPanel>
         <StackPanel x:Name="Privacy" Visibility="Collapsed">
-          <TextBlock Text="记录控制" Style="{StaticResource Caption}" />
+          <TextBlock Text="记录控制" Style="{StaticResource Caption}" Margin="2,10,0,6" />
           <DockPanel Margin="3,1,3,6">
             <Button x:Name="Pause" DockPanel.Dock="Right" Style="{StaticResource Action}" Click="PauseClick" />
             <TextBlock x:Name="Recording" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -209,9 +209,15 @@
           <CheckBox x:Name="Protection" Content="过滤疑似敏感内容" Click="AdjustSwitch" />
           <TextBlock Style="{StaticResource Hint}" Text="跳过常见密码管理器、部分密钥及 6 位或 8 位数字等。无法识别所有秘密，复制敏感内容前请暂停记录。" />
           <CheckBox x:Name="Source" Content="保留来源程序名" Click="AdjustSwitch" />
+          <TextBlock Style="{StaticResource Hint}" Text="不读取窗口标题。设置仅影响今后的记录。" />
           <CheckBox x:Name="Images" Content="记录图片和截图" Click="AdjustSwitch" />
-          <TextBlock Style="{StaticResource Hint}" Text="以上设置仅影响今后的记录。不会读取窗口标题。" />
-          <DockPanel Margin="2,9,2,3">
+          <StackPanel x:Name="FileOptions" Margin="14,0,0,0">
+            <CheckBox x:Name="ImageFiles" Content="记录复制的图片文件" Click="AdjustSwitch"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=ImageFilesHint}" />
+            <TextBlock x:Name="ImageFilesHint" Style="{StaticResource Hint}" Margin="3,1,3,2"
+                       Text="只保存快照，不保存文件名和路径。此项不影响普通图片和截图。" />
+          </StackPanel>
+          <DockPanel Margin="2,3,2,3">
             <Button x:Name="SaveNames" Content="保存名单" DockPanel.Dock="Right" Style="{StaticResource TextButton}"
                     Click="ApplyExclusions" />
             <TextBlock Text="排除这些程序" Style="{StaticResource Caption}" Margin="0" VerticalAlignment="Center" />

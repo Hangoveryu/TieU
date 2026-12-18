@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using TieU.Capture;
@@ -90,28 +92,46 @@ internal static partial class Program
     Check(Directory.GetFiles(session.Files.Backups, "*.sqlite3").Length == 1, "one controlled backup");
     Log.WriteLine("PASS private clipboard, queued privacy changes, backup controls and resume");
     var images = new ClipQuery { Filter = ClipFilter.Image };
-    int before = await data.Run(s => s.Count(images));
-    Request(5);
-    timeout = DateTime.UtcNow.AddSeconds(4);
-    while (DateTime.UtcNow < timeout && await data.Run(s => s.Count(images)) == before) await Task.Delay(40);
-    var photos = await data.Run(s => s.Find(images));
-    Check(photos.Count == before + 1, "one new image saved despite accompanying file list");
-    var photo = photos.Single(item => item.Width == 64 && item.Height == 64);
-    var original = await data.Run(s => s.Get(photo.Id));
-    Check(original is { Source: "", Text: null, Png: not null } &&
-      original.Png.SequenceEqual(File.ReadAllBytes(@"assets\tieu-2\icon-64.png")), "image bytes, no path or source");
-    await Click(panel.Back);
-    await panel.ReloadAsync();
-    var row = panel.History.Items.Cast<ClipRow>().Single(r => r.Item?.Id == photo.Id);
-    await Until(() => row.Thumbnail?.PixelWidth == 64, "newly captured thumbnail visible");
-    panel.History.SelectedIndex = row.Index;
-    await Click(panel.PreviewButton);
-    await Until(() => panel.Preview.Picture.Source is BitmapSource { PixelWidth: 64, PixelHeight: 64 },
-      "newly captured image opens in preview");
-    await Click(panel.Back);
+    async Task CheckImageCapture(int step, int side, string? file = null)
+    {
+      string asset = $@"assets\tieu-2\icon-{side}.png";
+      if (file != null) File.Copy(asset, file);
+      int before = await data.Run(s => s.Count(images));
+      Request(step);
+      var deadline = DateTime.UtcNow.AddSeconds(4);
+      while (DateTime.UtcNow < deadline && await data.Run(s => s.Count(images)) == before) await Task.Delay(40);
+      var photos = await data.Run(s => s.Find(images));
+      Check(photos.Count == before + 1, "one new image saved at step " + step);
+      // Leave settings open until the original is gone. The list must load the snapshot from SQLite.
+      if (file != null) File.Move(file, Path.Combine(Folder, "moved.png"));
+      var photo = photos.Single(item => item.Width == side && item.Height == side);
+      var original = await data.Run(s => s.Get(photo.Id));
+      Check(original is { Source: "", Text: null, Png: not null } &&
+        original.Png.SequenceEqual(File.ReadAllBytes(asset)), "image bytes, no path or source");
+      await Click(panel.Back);
+      await panel.ReloadAsync();
+      var row = panel.History.Items.Cast<ClipRow>().Single(r => r.Item?.Id == photo.Id);
+      await Until(() => row.Thumbnail?.PixelWidth == side, "newly captured thumbnail visible");
+      panel.History.SelectedIndex = row.Index;
+      await Click(panel.PreviewButton);
+      await Until(() => panel.Preview.Picture.Source is BitmapSource image &&
+        image.PixelWidth == side && image.PixelHeight == side, "newly captured image opens in preview");
+      await Click(panel.Back);
+    }
+    await CheckImageCapture(5, 64);
+    Log.WriteLine("PASS combined image and file list, SQLite original, WPF thumbnail and preview");
+    await Click(panel.SettingsButton);
+    await CheckImageCapture(6, 32, Path.Combine(Folder, "合成 图片.PNG"));
+    uint sequence = ClipboardWriter.CurrentSequence;
+    Check(WithModifiers(ModifierKeys.Control, new KeyEventArgs(Keyboard.PrimaryDevice,
+      PresentationSource.FromVisual(panel), Environment.TickCount, Key.C)
+      { RoutedEvent = Keyboard.PreviewKeyDownEvent }, panel), "Ctrl+C on the stored file snapshot");
+    await Until(() => ClipboardWriter.CurrentSequence != sequence && panel.Commit.IsEnabled, "snapshot copied");
+    Request(7);
+    await Until(() => File.Exists(Path.Combine(Folder, "snapshot-verified")), "PNG and DIB verified externally");
+    Log.WriteLine("PASS file-only capture, moved original, SQLite snapshot, WPF thumbnail, preview and Ctrl+C");
     await Click(panel.SettingsButton);
     await Click(settings.PrivacyTab);
-    Log.WriteLine("PASS combined image and file list, SQLite original, WPF thumbnail and preview");
     int refreshed = 0;
     session.OptionsChanged += () => refreshed++;
     typeof(HistorySession).GetMethod("CaptureFailed", BindingFlags.Instance | BindingFlags.NonPublic)!
