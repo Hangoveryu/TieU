@@ -1,5 +1,5 @@
 # 供 Release 暂存和两个打包目标共用的白名单。不要自动枚举 bin 作为交付物。
-$version = '2.1.1'
+$version = '2.1.2'
 if (([xml](Get-Content 'Directory.Build.props' -Raw)).Project.PropertyGroup.Version -ne $version) {
   throw '安装器版本和项目版本不符'
 }

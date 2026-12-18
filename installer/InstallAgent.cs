@@ -18,7 +18,7 @@ internal sealed partial class InstallAgent
     internal int Code { get; } = code;
   }
 
-  private const string VersionText = "2.1.1";
+  private const string VersionText = "2.1.2";
   private const string RunName = "TieU";
   private static readonly string[] RegistrationNames =
   {
