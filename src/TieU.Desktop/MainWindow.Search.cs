@@ -109,13 +109,15 @@ public partial class MainWindow
     var request = _query = new CancellationTokenSource();
     _loading = !automatic;
     _loadError = false;
+    StopHover();
     CancelPress();
     if (!automatic) _interacted = selection > 0;
     Refresh.Visibility = Visibility.Collapsed;
     ActiveFilter.Visibility = _since > 0 || _source != "" ? Visibility.Visible : Visibility.Collapsed;
     if (_since != 0) _since = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
     UpdateFilterLabel(DateTime.Now);
-    var filter = new ClipQuery { Filter = _kind, Text = Search.Text, Since = _since, Source = _source };
+    var filter = new ClipQuery { Filter = _kind, Text = Search.Text, Since = _since, Source = _source,
+      HidePinned = !Filtered && Prefs.PinsCollapsed };
     UpdateCommands();
     try
     {
@@ -131,13 +133,14 @@ public partial class MainWindow
       _loading = false;
       var previous = _rows;
       _rows = rows;
-      rows.PageReady += UpdateCommands;
+      rows.PageReady += HistoryPageReady;
       // WPF's Selector tries to locate the old selection in the replacement list
       // by visiting every index. ID stability comes from our snapshot, not a scan.
       History.SelectedIndex = -1;
       History.ItemsSource = rows;
       previous?.Dispose();
-      Stats.Text = Filtered ? $"找到 {rows.Count:N0} 条" : $"{rows.Count:N0} 条";
+      ShowFoldedPins(rows.HiddenPins);
+      Stats.Text = Filtered ? $"找到 {rows.Count:N0} 条" : $"{rows.Count + rows.HiddenPins:N0} 条";
       if (rows.Count != 0)
       {
         Empty.Visibility = Visibility.Collapsed;
@@ -151,6 +154,19 @@ public partial class MainWindow
     {
       if (request == _query) LoadFailed(e);
     }
+  }
+
+  private void HistoryPageReady()
+  {
+    UpdateCommands();
+    // A placeholder fits on one line. If the user scrolled to the end, loading
+    // two-line records can shrink the logical viewport and leave the last rows
+    // below it. Re-anchor only while that exact bottom position is still live.
+    if (!History.IsVisible || _loading || _rows == null || _rows.Count == 0 ||
+        HistoryViewer(History) is not { VerticalOffset: > 0 } viewer ||
+        viewer.VerticalOffset != viewer.ScrollableHeight) return;
+    History.UpdateLayout();
+    if (viewer.VerticalOffset < viewer.ScrollableHeight) viewer.ScrollToBottom();
   }
 
   private void UpdateFilterLabel(DateTime now)
@@ -173,6 +189,7 @@ public partial class MainWindow
     _loading = false;
     _session.Files.Log("history.read", error);
     _loadError = true;
+    ShowFoldedPins(0);
     Stats.Text = "";
     History.SelectedIndex = -1;
     History.ItemsSource = null;
@@ -199,6 +216,12 @@ public partial class MainWindow
       $"复制文字或图片，按 {_session.HotKey.Current ?? Prefs.Shortcut} 在鼠标旁唤起\n选择一条，贴回原输入框";
     EmptyAction.Content = _loadError ? "重试" : Filtered ? "清除条件" : "继续记录";
     EmptyAction.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+    if (_rows?.HiddenPins > 0 && !_loadError)
+    {
+      EmptyLabel.Text = "置顶记录已收起";
+      EmptyHint.Text = "展开上方的置顶记录，或直接搜索";
+      EmptyAction.Visibility = Visibility.Collapsed;
+    }
   }
 
   private void EmptyClick(object sender, RoutedEventArgs e)
@@ -217,6 +240,7 @@ public partial class MainWindow
 
   private void HistoryScrolled(object sender, ScrollChangedEventArgs e)
   {
+    if (e.VerticalChange != 0) StopHover();
     if (e.VerticalOffset > 0 && e.VerticalChange != 0) _interacted = true;
     BackToTop.Visibility = e.VerticalOffset > 0 ? Visibility.Visible : Visibility.Collapsed;
   }

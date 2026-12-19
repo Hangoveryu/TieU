@@ -15,6 +15,7 @@
                   ResizeBorderThickness="5" UseAeroCaptionButtons="False" />
   </WindowChrome.WindowChrome>
   <Window.Resources>
+    <Geometry x:Key="Glyph.Qr">F0 M2,2 H9 V9 H2 Z M3.5,3.5 H7.5 V7.5 H3.5 Z M5,5 H6 V6 H5 Z M11,2 H18 V9 H11 Z M12.5,3.5 H16.5 V7.5 H12.5 Z M14,5 H15 V6 H14 Z M2,11 H9 V18 H2 Z M3.5,12.5 H7.5 V16.5 H3.5 Z M5,14 H6 V15 H5 Z M11,11 H14 V14 H11 Z M16,11 H18 V15 H16 Z M11,16 H14 V18 H11 Z M15,15 H16 V16 H18 V18 H15 Z</Geometry>
     <Style TargetType="RadioButton" x:Key="HistoryTab" BasedOn="{StaticResource Tab}">
       <Style.Triggers>
         <MultiDataTrigger>
@@ -55,13 +56,22 @@
           <TextBlock x:Name="Heading" Text="{Binding Group}" VerticalAlignment="Center"
             FontFamily="{DynamicResource HeadingFont}" FontSize="{DynamicResource HeadingSize}"
             FontWeight="SemiBold" Foreground="{DynamicResource HeadingInk}" />
+          <Button x:Name="CollapsePins" Visibility="Collapsed" Click="ToggleFold" ToolTip="收起置顶记录"
+                  Padding="0" MinHeight="24" Margin="-3,0" AutomationProperties.Name="收起置顶记录">
+            <StackPanel Orientation="Horizontal" Margin="3,0">
+              <Path Data="M0,0 L4,4 8,0" Stroke="{DynamicResource HeadingInk}" StrokeThickness="1.4"
+                    StrokeLineJoin="Round" VerticalAlignment="Center" Margin="1,0,7,0" />
+              <TextBlock Text="置顶记录" FontWeight="SemiBold" FontFamily="{DynamicResource HeadingFont}"
+                         FontSize="{DynamicResource HeadingSize}" Foreground="{DynamicResource HeadingInk}" />
+            </StackPanel>
+          </Button>
           <Line Grid.Column="1" X2="1" Stretch="Fill" VerticalAlignment="Center" Margin="10,0,0,0"
                 Visibility="{DynamicResource PaperRule}" Stroke="{DynamicResource FieldStroke}" StrokeDashArray="3 3" />
         </Grid>
         <Border x:Name="Row" CornerRadius="{DynamicResource RowRadius}" MinHeight="52" Cursor="Hand"
                 Background="{DynamicResource RowFill}" BorderThickness="{DynamicResource RowThickness}"
                 BorderBrush="{DynamicResource RowStroke}"
-                MouseEnter="EnterRow"
+                MouseEnter="EnterRow" MouseMove="HoverMove" MouseLeave="HoverLeft"
                 PreviewMouseDown="BeginMiddle" PreviewMouseUp="EndMiddle"
                 PreviewMouseLeftButtonDown="BeginClick" PreviewMouseLeftButtonUp="EndClick"
                 PreviewMouseRightButtonUp="RowContext">
@@ -94,6 +104,10 @@
               </Border>
             </Grid>
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,5">
+              <ui:Snippet x:Name="NoteLabel" Value="{Binding Note}" FontSize="13" FontWeight="SemiBold"
+                Visibility="{Binding HasNote, Converter={StaticResource Visible}}" TextTrimming="CharacterEllipsis"
+                Foreground="{DynamicResource AccentInk}" LineHeight="19" LineStackingStrategy="BlockLineHeight"
+                Term="{Binding DataContext.Word, RelativeSource={RelativeSource AncestorType=ListBox}}" />
               <ui:Snippet x:Name="Label" Value="{Binding Title}" FontSize="14.5" TextWrapping="Wrap"
                 LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxHeight="40" TextTrimming="CharacterEllipsis"
                 Foreground="{DynamicResource Ink}"
@@ -141,6 +155,10 @@
         </Border>
       </StackPanel>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding CanFold}" Value="True">
+          <Setter TargetName="Heading" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="CollapsePins" Property="Visibility" Value="Visible" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsImage}" Value="True">
           <Setter TargetName="SymbolPlate" Property="Visibility" Value="Collapsed" />
           <Setter TargetName="Symbol" Property="Width" Value="60" />
@@ -161,6 +179,9 @@
           <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource LinkInk}" />
           <Setter TargetName="Label" Property="TextDecorations" Value="{DynamicResource LinkDecoration}" />
           <Setter TargetName="Label" Property="MaxHeight" Value="40" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding HasNote}" Value="True">
+          <Setter TargetName="Label" Property="MaxHeight" Value="20" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Pinned}" Value="True">
           <Setter TargetName="Length" Property="Visibility" Value="Collapsed" />
@@ -270,7 +291,7 @@
                          IsUndoEnabled="False" InputMethod.IsInputMethodEnabled="True" />
                 <ui:Glyph Kind="Search" Width="20" Height="20" Foreground="{DynamicResource Muted}"
                           Margin="10,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" />
-                <TextBlock Text="搜索记录…" Margin="34,0,60,0" Foreground="{DynamicResource Muted}"
+                <TextBlock Text="搜索内容或备注…" Margin="34,0,60,0" Foreground="{DynamicResource Muted}"
                            IsHitTestVisible="False" VerticalAlignment="Center" x:Name="Hint" />
                 <StackPanel HorizontalAlignment="Right" Margin="0,0,4,0" Orientation="Horizontal">
                   <Button x:Name="ClearSearch" Visibility="Collapsed" Click="ResetSearch" ToolTip="清除搜索"
@@ -310,6 +331,16 @@
                   <TextBlock x:Name="FilterLabel" FontSize="12" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
               </Button>
+              <Button x:Name="ExpandPins" Visibility="Collapsed" HorizontalAlignment="Left" Margin="13,3,0,0"
+                      Click="ToggleFold" ToolTip="展开置顶记录" Padding="5,0" MinHeight="25" AutomationProperties.Name="展开置顶记录">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="M0,0 L4,4 0,8" Stroke="{DynamicResource HeadingInk}" StrokeThickness="1.4"
+                        StrokeLineJoin="Round" VerticalAlignment="Center" Margin="3,0,9,0" />
+                  <TextBlock Text="置顶记录" FontFamily="{DynamicResource HeadingFont}" FontSize="{DynamicResource HeadingSize}"
+                             FontWeight="SemiBold" Foreground="{DynamicResource HeadingInk}" />
+                  <TextBlock x:Name="FoldedCount" Margin="7,0,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" />
+                </StackPanel>
+              </Button>
             </StackPanel>
             <Grid Grid.Row="1" Margin="0,3,0,3">
               <ListBox x:Name="History" Margin="6,0,0,0" BorderThickness="0" Background="Transparent"
@@ -319,7 +350,7 @@
                        ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True"
                        VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
                        VirtualizingPanel.CacheLength="0.5" SelectionChanged="SelectionChanged"
-                       PreviewMouseMove="DragPinned" PreviewMouseLeftButtonUp="DropPinned"
+                       PreviewMouseMove="DragRecord" PreviewMouseLeftButtonUp="DropPinned"
                        LostMouseCapture="CaptureEnded"
                        ScrollViewer.ScrollChanged="HistoryScrolled"
                        AutomationProperties.Name="剪贴板历史" />
@@ -377,6 +408,61 @@
           </Grid>
           <views:PreviewView x:Name="Preview" Visibility="Collapsed" />
           <views:SettingsView x:Name="Options" Visibility="Collapsed" />
+          <StackPanel x:Name="NotePage" Margin="19,17,19,23" VerticalAlignment="Center" Visibility="Collapsed">
+            <Border CornerRadius="7" Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Stroke}"
+                    BorderThickness="1" Padding="10,8" Margin="0,0,0,18">
+              <DockPanel>
+                <Image x:Name="NoteImage" Visibility="{Binding IsImage, Converter={StaticResource Visible}}"
+                       Width="72" Height="60" Margin="0,0,10,0" Source="{Binding Thumbnail}" Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Style="{StaticResource Small}" Text="原始内容" />
+                  <TextBlock x:Name="NoteOriginal" Margin="0,4,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                             LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxHeight="60" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <DockPanel Margin="0,0,0,6">
+              <TextBlock Text="备注" FontWeight="SemiBold" />
+              <TextBlock Style="{StaticResource Small}" TextAlignment="Right"
+                         Text="{Binding Text.Length, ElementName=NoteEditor, StringFormat={}{0} / 80}" />
+            </DockPanel>
+            <TextBox x:Name="NoteEditor" MaxLength="80" MinHeight="36" AutomationProperties.Name="记录备注" IsUndoEnabled="False" />
+            <TextBlock Style="{StaticResource Small}" Margin="0,7,0,16" TextWrapping="Wrap"
+                       Text="可搜索，粘贴时不含备注。留空保存可移除。" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Content="取消" Click="BackClick" Margin="0,0,8,0" />
+              <Button x:Name="NoteSave" Content="保存备注" Style="{StaticResource PrimaryButton}" Click="SaveNote" />
+            </StackPanel>
+          </StackPanel>
+          <Grid x:Name="CodePage" Visibility="Collapsed" Margin="15,9,15,16">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid x:Name="CodeArea" SizeChanged="CodeSizeChanged">
+              <Image x:Name="CodePicture" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     AutomationProperties.Name="本地生成的二维码" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+            </Grid>
+            <TextBlock Grid.Row="1" x:Name="CodeCaption" TextTrimming="CharacterEllipsis" Margin="0,10,0,5"
+                       TextAlignment="Center" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="2" Style="{StaticResource Small}" Text="用手机扫码读取原文 · 仅在本机生成" TextAlignment="Center" />
+          </Grid>
+          <Popup x:Name="Peek" Placement="Right" AllowsTransparency="True" StaysOpen="True"
+                 IsHitTestVisible="False" Focusable="False" PopupAnimation="None">
+            <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource FieldStroke}" BorderThickness="1"
+                    CornerRadius="9" Padding="11" Margin="6,0" MaxWidth="338" TextElement.FontFamily="{StaticResource UI}">
+              <StackPanel>
+                <Image x:Name="PeekImage" Visibility="Collapsed" MaxWidth="314" MaxHeight="280"
+                       RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform" />
+                <TextBlock x:Name="PeekText" Visibility="Collapsed" Foreground="{DynamicResource Ink}"
+                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="242" FontSize="14"
+                           LineHeight="22" LineStackingStrategy="BlockLineHeight" />
+                <TextBlock x:Name="PeekHint" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,7,0,0" />
+              </StackPanel>
+            </Border>
+          </Popup>
         </Grid>
         <Border Grid.Row="2" x:Name="Toast" Visibility="Collapsed" MaxWidth="370" Background="{DynamicResource Toast}"
                 VerticalAlignment="Bottom" Margin="13,0,13,50" CornerRadius="7" Padding="13,6">

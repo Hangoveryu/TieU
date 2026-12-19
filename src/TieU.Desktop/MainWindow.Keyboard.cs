@@ -31,6 +31,13 @@ public partial class MainWindow
 
   private void KeyPressed(object sender, KeyEventArgs e)
   {
+    StopHover();
+    if (_preparingDrag && e.Key == Key.Escape)
+    {
+      CancelPress();
+      e.Handled = true;
+      return;
+    }
     // A new key supersedes the old number, even when the new choice is invalid.
     if (!e.IsRepeat) _quickId = 0;
     if (_composition != null || e.Handled || e.Key is Key.ImeProcessed or Key.DeadCharProcessed ||
@@ -65,7 +72,12 @@ public partial class MainWindow
     }
     if (!InHistory)
     {
-      if (Preview.IsVisible && ctrl && key == Key.Enter) { e.Handled = true; Preview.Submit(false); }
+      if (NoteEditor.IsKeyboardFocused && plain && key == Key.Enter)
+      {
+        e.Handled = true;
+        if (!e.IsRepeat) SaveNote(NoteSave, e);
+      }
+      else if (Preview.IsVisible && ctrl && key == Key.Enter) { e.Handled = true; Preview.Submit(false); }
       else if (Preview.IsVisible && (ctrl || (key == Key.OemPlus &&
         modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))) e.Handled = Preview.HandleZoom(key);
       return;
@@ -122,7 +134,12 @@ public partial class MainWindow
       return;
     }
     if (Selection?.Item is not { } item || IsSending || _editing) return;
-    if (ctrl && key == Key.O && Selection.IsLink)
+    if (ctrl && key == Key.N)
+    {
+      e.Handled = true;
+      if (!e.IsRepeat) EditNote(Selection);
+    }
+    else if (ctrl && key == Key.O && Selection.IsLink)
     {
       e.Handled = true;
       if (!e.IsRepeat) _ = OpenLinkAsync(item.Id);

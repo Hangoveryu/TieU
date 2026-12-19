@@ -198,6 +198,7 @@
           </UniformGrid>
           <CheckBox x:Name="Motion" Content="界面动画" Click="AdjustSwitch" />
           <TextBlock Text="系统关闭动画或启用高对比度时，贴友也会停用动画。" Style="{StaticResource Hint}" />
+          <CheckBox x:Name="HoverPreview" Content="悬停预览图片和长文本" Click="AdjustSwitch" />
           <TextBlock x:Name="Version" Style="{StaticResource Hint}" Margin="3,3,3,0" />
         </StackPanel>
         <StackPanel x:Name="Privacy" Visibility="Collapsed">

@@ -35,11 +35,14 @@ internal sealed class ClipRow : INotifyPropertyChanged
   public bool MissingThumbnail { get; private set; }
   public bool IsLink => Item?.Kind == ClipKind.Link;
   public bool Pinned => Item?.Pinned == true;
+  public bool CanFold => Pinned && Index == 0 && _list.CanFold;
+  public string Note => Item?.Note ?? "";
+  public bool HasNote => Note.Length != 0;
   public bool Ready => Item != null;
   public bool IsChosen => _order.Length != 0;
   public string Order => _order;
   public string Shortcut => Index is >= 0 and < 9 ? (Index + 1).ToString() : "";
-  public string AccessibleText => Title + "，" + SourceName + Detail + (Pinned ? "，已置顶" : "") +
+  public string AccessibleText => (HasNote ? Note + "，" : "") + Title + "，" + SourceName + Detail + (Pinned ? "，已置顶" : "") +
     (IsChosen ? "，合并第 " + Order + " 条" : "");
 
   public BitmapSource? Thumbnail

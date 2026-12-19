@@ -54,7 +54,9 @@ public partial class MainWindow
     _interacted = true;
     _selectedAtPress = item.Id;
     _chooseAtPress = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || _chosen.Count > 0;
-    _pinCandidate = item.Pinned && !_chooseAtPress;
+    _dragOnly = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+    _pinCandidate = item.Pinned && !_chooseAtPress && !_dragOnly;
+    _exportCandidate = !_chooseAtPress && !_pinCandidate;
     _positionAtPress = e.GetPosition(History);
     History.SelectedIndex = row.Index;
     e.Handled = true;
@@ -63,6 +65,7 @@ public partial class MainWindow
   private void EndClick(object sender, MouseButtonEventArgs e)
   {
     _pinCandidate = false;
+    _exportCandidate = false;
     long expected = _selectedAtPress;
     _selectedAtPress = 0;
     if (expected == 0 || IsSending || _loading || ButtonAncestor(e.OriginalSource as DependencyObject) ||
@@ -71,19 +74,19 @@ public partial class MainWindow
     e.Handled = true;
     if (_chooseAtPress || Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || _chosen.Count > 0)
       Choose(row);
-    else _ = CommitAsync(item.Id);
+    else if (!_dragOnly) _ = CommitAsync(item.Id);
   }
 
   private void RowContext(object sender, MouseButtonEventArgs e)
   {
-    if (_loading || IsSending || ((FrameworkElement)sender).DataContext is not ClipRow { Ready: true } row) return;
+    if (_loading || IsSending || _editing || ((FrameworkElement)sender).DataContext is not ClipRow { Ready: true } row) return;
     e.Handled = true;
     ShowMenu((FrameworkElement)sender, row, true);
   }
 
   private void MoreClicked(object sender, RoutedEventArgs e)
   {
-    if (!_loading && !IsSending && ((FrameworkElement)sender).DataContext is ClipRow { Ready: true } row)
+    if (!_loading && !IsSending && !_editing && ((FrameworkElement)sender).DataContext is ClipRow { Ready: true } row)
       ShowMenu((FrameworkElement)sender, row, false);
   }
 
@@ -91,6 +94,7 @@ public partial class MainWindow
 
   internal ContextMenu CreateMenu(UIElement sender, bool mouse = false)
   {
+    StopHover();
     if (_menu?.IsOpen == true) _menu.IsOpen = false;
     var menu = new ContextMenu
     {
@@ -132,6 +136,7 @@ public partial class MainWindow
     _interacted = true;
     History.SelectedIndex = row.Index;
     var menu = CreateMenu(anchor, mouse);
+    menu.Resources["Glyph.Qr"] = Resources["Glyph.Qr"];
     if (CanSend(row.IsImage))
       AddAction(menu, _target?.WindowOnly == true ? "粘贴到原窗口" : "回贴到输入框",
         "ArrowReply", () => CommitAsync(item.Id), "Enter");
@@ -139,10 +144,16 @@ public partial class MainWindow
     if (item.Kind == ClipKind.Link)
       AddAction(menu, "打开链接", "Link", () => OpenLinkAsync(item.Id), "Ctrl+O");
     AddAction(menu, item.Kind == ClipKind.Image ? "预览图片" : "预览与编辑", "Eye", () => PreviewAsync(item.Id), "F2");
+    if (row.IsImage)
+      AddAction(menu, "贴到桌面", "Window", () => ShowVisualAsync(item.Id, true));
+    else
+      AddAction(menu, "生成二维码", "Qr", () => ShowVisualAsync(item.Id, false));
     if (item.Kind != ClipKind.Image)
       AddAction(menu, row.IsChosen ? "取消选择" : "选择并合并", "DocumentMultiple",
         () => { Choose(row); return Task.CompletedTask; }, "Ctrl+单击");
     menu.Items.Add(new Separator());
+    AddAction(menu, row.HasNote ? "编辑备注" : "添加备注", "DocumentText",
+      () => { EditNote(row); return Task.CompletedTask; }, "Ctrl+N");
     AddAction(menu, item.Pinned ? "取消置顶" : "置顶记录", item.Pinned ? "BookmarkFilled" : "Bookmark",
       () => PinAsync(item.Id), "Ctrl+P");
     if (item.Pinned && _chosen.Count == 0)
@@ -250,7 +261,7 @@ public partial class MainWindow
 
   private void PreviewClicked(object sender, RoutedEventArgs e)
   {
-    if (_loading || IsSending) return;
+    if (_loading || IsSending || _editing) return;
     var row = ((FrameworkElement)sender).DataContext as ClipRow ?? Selection;
     if (row?.Item != null)
     {

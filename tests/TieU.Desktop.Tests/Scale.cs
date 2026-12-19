@@ -458,7 +458,8 @@ internal static partial class Program
         {
           Viewer.ScrollToBottom();
           await Frame(count);
-          Check(VisibleRows().Any(v => ((ClipRow)v.DataContext).Item?.Id == 1), "oldest in viewport");
+          Check(VisibleRows().Any(v => ((ClipRow)v.DataContext).Item?.Id == 1),
+            $"oldest in viewport at {Viewer.VerticalOffset}/{Viewer.ScrollableHeight}");
         });
         CheckVisibleOrder();
         await Time("jumpFirstMs", () => Jump(0));

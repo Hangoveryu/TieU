@@ -120,7 +120,11 @@ public partial class App : Application
   private void Suspend(bool value, bool power)
   {
     if (_exiting) return;
-    if (value) _panel?.Conceal();
+    if (value)
+    {
+      Views.FloatingImageWindow.CloseAll();
+      _panel?.Conceal();
+    }
     _session?.Suspend(value, power);
     if (_session?.Suspended == false) _ = _session.CleanAsync();
   }

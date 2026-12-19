@@ -82,7 +82,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     double diameter = 2 * WindowFrame.CornerRadius.TopLeft - WindowFrame.BorderThickness.Left;
     WindowChrome.GetWindowChrome(this).CornerRadius = new CornerRadius(diameter);
     WatchComposition();
-    PreviewMouseDown += (_, _) => _quickId = 0;
+    PreviewMouseDown += (_, _) => { _quickId = 0; StopHover(); CancelPress(); };
+    // A release over another control does not reach the original row.
+    AddHandler(Mouse.MouseUpEvent, new MouseButtonEventHandler((_, _) =>
+    {
+      if (_selectedAtPress != 0 || _middleId != 0) CancelPress();
+    }), true);
+    PreviewMouseLeftButtonUp += (_, _) => { if (_preparingDrag) CancelPress(); };
+    _hoverDelay.Tick += HoverElapsed;
+    DpiChanged += (_, args) =>
+    {
+      // The popup has its own HWND. Its initial DPI notification must not dismiss itself.
+      if (args.OriginalSource != this || args.NewDpi.Equals(args.OldDpi)) return;
+      StopHover();
+      FitCode();
+    };
+    SizeChanged += (_, args) => { if (args.OriginalSource == this) StopHover(); };
     Width = Prefs.Width;
     Height = Prefs.Height;
     History.DataContext = this;
@@ -266,6 +281,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private void LostForeground(object sender, EventArgs e)
   {
+    StopHover();
     AltHints = false;
     _quickId = 0;
     CancelPress();
@@ -320,6 +336,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     History.ItemsSource = null;
     _rows?.Dispose();
     _rows = null;
+    ShowFoldedPins(0);
     BackToTop.Visibility = Empty.Visibility = Refresh.Visibility = ActiveFilter.Visibility = Visibility.Collapsed;
     Stats.Text = "";
     EndNotice();
@@ -411,6 +428,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private void SetPage(FrameworkElement page, string title = "贴友")
   {
+    StopHover();
+    SetToolPage(page);
     bool list = page == Library;
     if (page != Preview) Preview.Clear();
     Library.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
@@ -430,7 +449,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private void ShowOptions()
   {
-    if (IsSending || _session.Suspended || (_session.Busy && !Options.FileOperation) || _modal) return;
+    if (IsSending || _editing || _session.Suspended || (_session.Busy && !Options.FileOperation) || _modal) return;
     _chosen.Clear();
     _rows?.RefreshChoices();
     SetPage(Options, "设置");
@@ -495,6 +514,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   internal void Release()
   {
     if (_released) return;
+    Views.FloatingImageWindow.CloseAll();
     Conceal();
     _released = true;
     _session.Focus.TargetInvalidated -= UpdateTarget;

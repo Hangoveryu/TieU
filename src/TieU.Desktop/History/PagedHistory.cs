@@ -33,6 +33,8 @@ internal sealed class PagedHistory : IList, IDisposable
   public event Action? PageReady;
 
   public int Count => _order.Count;
+  internal int HiddenPins { get; private set; }
+  internal bool CanFold { get; private set; }
   internal long IdAt(int index) => _order[index];
 
   // WPF keeps the selected object even after its container is recycled. An
@@ -51,9 +53,14 @@ internal sealed class PagedHistory : IList, IDisposable
   public static async Task<PagedHistory> OpenAsync(StoreQueue store, ClipQuery query, List<long> selected,
     Action<Exception> failed, CancellationToken token)
   {
-    var result = await store.Run(db => db.ReadPanel(query, PageSize), token);
+    var (result, hidden) = await store.Run(db =>
+      (db.ReadPanel(query, PageSize), query.HidePinned ? db.CountPinned() : 0), token);
     token.ThrowIfCancellationRequested();
-    var list = new PagedHistory(store, query.Text, selected, result.order, failed);
+    var list = new PagedHistory(store, query.Text, selected, result.order, failed)
+    {
+      HiddenPins = hidden,
+      CanFold = query.Filter == ClipFilter.All && query.Text.Length == 0 && query.Since == 0 && query.Source.Length == 0
+    };
     if (list.Count > 0) list.Fill(list.Allocate(0), result.first, null);
     return list;
   }

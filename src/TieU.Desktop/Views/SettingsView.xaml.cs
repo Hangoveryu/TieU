@@ -67,6 +67,7 @@ public partial class SettingsView : UserControl
     ImageFiles.IsChecked = Prefs.CaptureImageFiles;
     Protection.IsChecked = Prefs.ProtectSecrets;
     Motion.IsChecked = Prefs.Motion;
+    HoverPreview.IsChecked = Prefs.HoverPreview;
     if (Prefs.Theme == "dark") NightTheme.IsChecked = true;
     else if (Prefs.Theme == "light") DayTheme.IsChecked = true;
     else SystemTheme.IsChecked = true;
@@ -161,12 +162,13 @@ public partial class SettingsView : UserControl
   private async void AdjustSwitch(object sender, RoutedEventArgs e)
   {
     bool enabled = ((CheckBox)sender).IsChecked == true;
-    string key = sender == Motion ? "motion" : sender == Protection ? "protect" :
+    string key = sender == HoverPreview ? "hover_preview" : sender == Motion ? "motion" : sender == Protection ? "protect" :
       sender == Source ? "source" : sender == Images ? "images" :
       sender == ImageFiles ? "image_files" : sender == WindowPaste ? "window_paste" : "paste";
     await SetAsync(key, enabled ? "1" : "0", () =>
     {
       if (sender == Motion) Prefs.Motion = enabled;
+      else if (sender == HoverPreview) Prefs.HoverPreview = enabled;
       else if (sender == Protection) Prefs.ProtectSecrets = enabled;
       else if (sender == Source) Prefs.RememberSource = enabled;
       else if (sender == Images) Prefs.CaptureImages = enabled;
@@ -504,6 +506,8 @@ public partial class SettingsView : UserControl
     Line("Enter", "粘贴，目标不可用时仅复制");
     Line("Ctrl + C", "仅复制选中内容");
     Line("F2", "预览，临时编辑或保存图片");
+    Line("Ctrl + N", "添加或编辑备注，留空清除");
+    Line("拖动", "拖到其他应用，置顶项按住 Shift 拖");
     Line("Ctrl + M", "依次选取文字，Enter 合并");
     Line("Ctrl + Enter", "使用预览中的选区或全文");
     Line("Ctrl + O", "在默认浏览器中打开链接");

@@ -1,0 +1,31 @@
+<Window x:Class="TieU.Desktop.Views.FloatingImageWindow" x:ClassModifier="internal"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:ui="clr-namespace:TieU.Desktop.Themes"
+  Title="贴图 · 贴友" WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="Manual"
+  ShowInTaskbar="False" ShowActivated="False" Topmost="True" AllowsTransparency="True"
+  Background="Transparent" UseLayoutRounding="True" SnapsToDevicePixels="True"
+  AutomationProperties.HelpText="拖动移动，滚轮缩放，右键调节不透明度，双击关闭"
+  PreviewKeyDown="KeyPressed" MouseWheel="Wheel" MouseLeftButtonDown="PressImage">
+  <Border x:Name="Frame" BorderBrush="{DynamicResource Frame}" BorderThickness="1"
+          Background="{DynamicResource Paper}">
+    <Grid>
+      <Image x:Name="Picture" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+      <Button HorizontalAlignment="Right" VerticalAlignment="Top" Width="24" Height="24" Margin="5"
+              Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Frame}" BorderThickness="1"
+              Foreground="{DynamicResource Ink}" ToolTip="关闭贴图（Esc）" Click="Dismiss">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Visibility" Value="Hidden" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsMouseOver, ElementName=Frame}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Button.Style>
+        <ui:Glyph Kind="Dismiss" Width="15" Height="15" />
+      </Button>
+    </Grid>
+  </Border>
+</Window>

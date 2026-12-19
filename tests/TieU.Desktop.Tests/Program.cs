@@ -210,6 +210,8 @@ internal static partial class Program
     Check(panel.Preview.Scroller.IsKeyboardFocused, "first picture focus");
     await Click(panel.Back);
     Check(panel.Preview.Picture.Source == null, "release preview");
+    await RecordTools(panel, session);
+    await DragExportTests(panel, session);
     await Click(panel.SettingsButton);
     var settings = panel.Options;
     await Snap(panel, "general");
@@ -272,6 +274,8 @@ internal static partial class Program
     await Regression(panel, session);
     await Interactions(panel);
     await QuickActions(panel, session, openedLinks);
+    await FloatingImages(panel);
+    OfflineQrTests();
     await CommitTests(panel, session);
     await OptionsTests(panel, session);
     await PrivacyTests(panel, session);

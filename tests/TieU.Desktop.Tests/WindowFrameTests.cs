@@ -85,7 +85,8 @@ internal static partial class Program
       Sample(edge, h - edge).A == 0 && Sample(w - edge, h - edge).A == 0, "transparent arcs " + label);
     int x = (int)(7 * scale), y = (int)(6 * scale);
     var top = ((SolidColorBrush)panel.FindResource("Chrome")).Color;
-    var bottom = ((SolidColorBrush)panel.FindResource(panel.Options.IsVisible ? "Paper" : "Subtle")).Color;
+    bool footer = panel.Library.IsVisible || panel.Preview.IsVisible;
+    var bottom = ((SolidColorBrush)panel.FindResource(footer ? "Subtle" : "Paper")).Color;
     Check(Sample(x, y) == top && Sample(w - x, y) == top, "title fills inner arc " + label);
     Check(Sample(x, h - y) == bottom && Sample(w - (int)(11 * scale), h - y) == bottom,
       "footer fills inner arc " + label);

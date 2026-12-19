@@ -34,9 +34,9 @@ public static class ClipboardWriter
     uint? expectedSequence = null, ClipboardRequest? request = null) =>
     WriteAsync(owner, current, expectedSequence, request, blocks =>
     {
-      var safe = ImageCodec.ForClipboard(bytes, out var pixels);
-      blocks.Add(new Block(Png, safe));
-      blocks.Add(new Block(Dib, BitmapInterop.Encode(pixels)));
+      var image = ImageCodec.ForTransfer(bytes);
+      blocks.Add(new Block(Png, image.png));
+      blocks.Add(new Block(Dib, image.dib));
     });
 
   // EmptyClipboard can synchronously call WM_DESTROYCLIPBOARD in a stalled external process.

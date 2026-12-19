@@ -63,6 +63,12 @@ public static class ImageCodec
 
   public static byte[] ForClipboard(byte[] png) => ForClipboard(png, out _);
 
+  public static (byte[] png, byte[] dib) ForTransfer(byte[] png)
+  {
+    var safe = ForClipboard(png, out var pixels);
+    return (safe, BitmapInterop.Encode(pixels));
+  }
+
   internal static byte[] ForClipboard(byte[] png, out BitmapSource pixels)
   {
     // Re-encode the exact visible frame even for imported archives. Never forward the raw

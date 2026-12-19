@@ -123,6 +123,8 @@ public partial class MainWindow
 
   private void CancelPress()
   {
+    _exportCandidate = false;
+    ++_dragVersion;
     _selectedAtPress = _middleId = 0;
     _pinCandidate = false;
     if (!_draggingPin) return;
@@ -137,13 +139,14 @@ public partial class MainWindow
     if (_draggingPin && !History.IsMouseCaptured) CancelPress();
   }
 
-  private void DragPinned(object sender, MouseEventArgs e)
+  private void DragRecord(object sender, MouseEventArgs e)
   {
-    if (!_pinCandidate) return;
+    if (!_pinCandidate && !_exportCandidate) return;
     if (e.LeftButton != MouseButtonState.Pressed) { CancelPress(); return; }
     Point position = e.GetPosition(History);
     if (!_draggingPin && !Moved(position)) return;
     e.Handled = true;
+    if (_exportCandidate) { _ = ExportAsync(); return; }
     if (!_draggingPin && !History.CaptureMouse()) { CancelPress(); return; }
     TrackPin(position);
   }

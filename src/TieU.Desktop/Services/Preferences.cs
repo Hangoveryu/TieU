@@ -20,6 +20,8 @@ internal sealed class Preferences
   public bool AutoPaste { get; set; } = true;
   public bool WindowPaste { get; set; } = true;
   public bool Motion { get; set; } = true;
+  public bool PinsCollapsed { get; set; }
+  public bool HoverPreview { get; set; } = true;
   public string Excluded { get; set; } = "";
   public int Days { get; set; } = 5;
   public int Width { get; set; } = 414;
@@ -59,6 +61,8 @@ internal sealed class Preferences
     p.AutoPaste = db.GetSetting("paste") is null or "1";
     p.WindowPaste = db.GetSetting("window_paste") is null or "1";
     p.Motion = db.GetSetting("motion") != "0";
+    p.PinsCollapsed = db.GetSetting("pins_collapsed") == "1";
+    p.HoverPreview = db.GetSetting("hover_preview") is null or "1";
     string excluded = db.GetSetting("excluded") ?? "";
     // Do not silently enable capture if an exclusion rule cannot be parsed.
     _ = CapturePolicy.ParseExclusions(excluded);
