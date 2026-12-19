@@ -2,11 +2,11 @@
 
 **在原输入框找回刚刚复制的内容。** 贴友是 Windows 本地剪贴板管理器。按 `Alt+C` 在鼠标指针附近打开面板，键入几个字，按 `Enter` 使用选中记录。固定面板后可连续贴回同一位置。无法确认目标时会保留复制结果，避免向不确定的窗口发送按键。
 
-[下载 Windows 安装包 · 2.2.0](https://github.com/Hangoveryu/TieU/releases/download/v2.2.0/tieu-setup-2.2.0-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.2.0/tieu-portable-2.2.0-x64.zip) · [SHA-256 校验文件](https://github.com/Hangoveryu/TieU/releases/download/v2.2.0/SHA256SUMS.txt)
+[下载 Windows 安装包 · 2.2.1](https://github.com/Hangoveryu/TieU/releases/download/v2.2.1/tieu-setup-2.2.1-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.2.1/tieu-portable-2.2.1-x64.zip) · [SHA-256 校验文件](https://github.com/Hangoveryu/TieU/releases/download/v2.2.1/SHA256SUMS.txt)
 
-**2.2.0 支持拖动置顶卡片排序。** 把最常用的内容放在前面，配合 `Alt+1…9` 快速取用。复制一大段只想贴一句时，按 `F2` 选中那句话，再按 `Ctrl+Enter`。
+**2.2.1 修复剪贴板短暂被占用时的文字漏贴。** 贴友会在回贴前等待剪贴板可用，再核对原输入目标。若面板收起后提示未粘贴，请先检查输入框和剪贴板，避免重复粘贴。
 
-[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.2.0 验证与限制](docs/2.2.0快捷操作验证.md) · [性能对照](docs/新旧性能对比.md)
+[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.2.1 验证与限制](docs/2.2.1回贴时机验证.md) · [性能对照](docs/新旧性能对比.md)
 
 <img src="docs/screens/rounded-light.png" width="350" alt="浅色模式下的贴友圆角主面板"> <img src="docs/screens/rounded-dark.png" width="350" alt="深色模式下的贴友圆角主面板">
 
@@ -35,7 +35,7 @@
 
 ## 安装和迁移
 
-适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.2.0) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
+适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.2.1) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
 
 从 2.x 升级无需手动迁移。若选用了超过 5 天的保留期，回退 2.0 或 2.1 前请先创建备份，旧版本会按 5 天自动清理。
 
