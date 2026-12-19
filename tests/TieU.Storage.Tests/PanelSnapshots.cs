@@ -41,6 +41,11 @@ internal static partial class Program
     store.TogglePin(pinned);
     var removed = store.ReadPanel(query, 64);
     Check(removed.order.Count == 8200 && removed.order[0] == pinned && removed.first[0].Id == pinned);
+    var hidden = new ClipQuery { HidePinned = true };
+    var collapsed = store.ReadPanel(hidden, 64);
+    Check(collapsed.order.SequenceEqual(removed.order.Skip(1)) && store.CountPinned() == 1);
+    Check(ReferenceEquals(collapsed.order, store.ReadPanel(hidden, 64).order));
+    Check(store.ReadPanel(query, 64).order.SequenceEqual(removed.order));
     using var external = new ClipStore(file);
     external.TogglePin(pinned);
     var ordinary = store.ReadPanel(query, 64);

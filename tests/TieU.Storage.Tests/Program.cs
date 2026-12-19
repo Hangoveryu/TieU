@@ -25,6 +25,8 @@ internal static partial class Program
       Core();
       PagingAndFilters();
       PinOrder();
+      Notes();
+      NoteLifetime();
       PanelSnapshots();
       ImageOperations();
       Expiration();

@@ -25,6 +25,7 @@ public sealed partial class ClipStore
 
   List<T> Ordered<T>(ClipQuery query, ClipItem? after, int? limit, int offset, Func<SqliteDataReader, T> read)
   {
+    if (query == null) throw new ArgumentNullException(nameof(query));
     var result = new List<T>();
     void Append(bool? pins)
     {
@@ -34,7 +35,7 @@ public sealed partial class ClipStore
     }
 
     // 自定义排序仅覆盖置顶组。普通历史继续顺序遍历 clip_order，避免为了数个置顶项重排十万行。
-    if (after?.Pinned != false && HasPinOrder())
+    if (!query.HidePinned && after?.Pinned != false && HasPinOrder())
     {
       Append(true);
       if (query.Filter == ClipFilter.Pinned || result.Count == limit) return result;
@@ -63,6 +64,7 @@ public sealed partial class ClipStore
 
   // 只在当前连接上复用无条件查询的 ID。正文和第一屏摘要每次重读。
   private IReadOnlyList<long>? panelOrder;
+  private bool panelHidePinned;
   private (long Changes, long Version) panelVersion;
 
   internal (IReadOnlyList<ClipItem> first, IReadOnlyList<long> order) ReadPanel(ClipQuery query, int pageSize)
@@ -76,7 +78,7 @@ public sealed partial class ClipStore
     var version = all && first.Count > pageSize ? VersionStamp() : default;
     IReadOnlyList<long> order;
     if (first.Count <= pageSize) order = Array.AsReadOnly(first.Select(row => row.Id).ToArray());
-    else if (all && panelOrder != null && panelVersion == version &&
+    else if (all && panelOrder != null && panelVersion == version && panelHidePinned == query.HidePinned &&
         first.Select(row => row.Id).SequenceEqual(panelOrder.Take(first.Count)))
       order = panelOrder;
     else order = Array.AsReadOnly(ReadOrder(query));
@@ -85,6 +87,7 @@ public sealed partial class ClipStore
     {
       // 小库重读很快，大库最多保留 1 MiB 的 ID。已有面板引用的只读数组不原地修改。
       panelOrder = order.Count is >= 8192 and <= 131072 ? order : null;
+      panelHidePinned = query.HidePinned;
       panelVersion = version;
     }
     return (first, order);
@@ -104,7 +107,8 @@ public sealed partial class ClipStore
     string snippet = Snippet(term, args);
     string ids = string.Join(",", Enumerable.Range(0, size).Select(i => "@id" + i));
     for (int i = 0; i < size; ++i) args.Add(("id" + i, order[start + i]));
-    using var cmd = db.Query("SELECT " + Columns + snippet + " FROM clips WHERE id IN (" + ids + ")", args.ToArray());
+    using var cmd = db.Query("SELECT " + Columns + snippet + "," + NoteSql +
+      " FROM clips WHERE id IN (" + ids + ")", args.ToArray());
     using var reader = cmd.ExecuteReader();
     var rows = new Dictionary<long, ClipItem>();
     while (reader.Read())
@@ -148,6 +152,7 @@ public sealed partial class ClipStore
       case ClipFilter.Pinned: predicates.Add("pinned=1"); break;
       default: throw new ArgumentOutOfRangeException(nameof(query.Filter));
     }
+    if (query.HidePinned) predicates.Add("pinned=0");
     if (!string.IsNullOrEmpty(query.Text))
     {
       ClipData.Validate(query.Text, ClipData.MaxText);
@@ -155,7 +160,9 @@ public sealed partial class ClipStore
       // 超长搜索不交给有模式长度上限的 LIKE。SQLite 内置 lower 与 LIKE 一样只折叠 ASCII。
       if (ClipData.Utf8.GetByteCount(escaped) <= 49000)
       {
-        predicates.Add("content LIKE @pattern ESCAPE '\\'");
+        const string matchContent = "content LIKE @pattern ESCAPE '\\'";
+        predicates.Add(query.Text.Length <= MaxNoteLength && HasNotes()
+          ? "(" + matchContent + " OR id IN (" + MatchingNotes + "))" : matchContent);
         args.Add(("pattern", "%" + escaped + "%"));
       }
       else
@@ -191,7 +198,7 @@ public sealed partial class ClipStore
       args.Add(("id", after.Id));
     }
     string sql = limit.HasValue
-      ? "SELECT " + Columns + Snippet(query.Text, args) +
+      ? "SELECT " + Columns + Snippet(query.Text, args) + "," + NoteSql +
         (pins == true ? "," + RankSql + " AS pin_rank" : "") + " FROM clips"
       : orderOnly ? "SELECT id FROM clips" : "SELECT count(*) FROM clips";
     if (predicates.Count != 0) sql += " WHERE " + string.Join(" AND ", predicates);
@@ -217,12 +224,13 @@ public sealed partial class ClipStore
   {
     // 完整读取要校验数据库原始字节。GetString 可能把损坏的 UTF-8 替换成合法的 U+FFFD。
     using var cmd = (from ?? db).Query("SELECT id,kind,created_at,pinned,CAST(source AS BLOB),width,height,byte_count," +
-      "CAST(content AS BLOB),png,digest" + (forUndo ? ",thumb" : "") +
+      "CAST(content AS BLOB),png,digest" + (forUndo ? ",thumb," : ",") + NoteSql +
       " FROM clips LEFT JOIN image_data ON clip_id=id WHERE id=@id", ("id", id));
     using var reader = cmd.ExecuteReader();
     if (!reader.Read()) return null;
     byte[]? text = reader.IsDBNull(8) ? null : (byte[])reader.GetValue(8);
     var item = ReadItem(reader, Decode((byte[])reader.GetValue(4)), text == null ? null : Decode(text));
+    item.Note = ReadNote(reader.GetValue(reader.FieldCount - 1));
     if (item.Kind == ClipKind.Image)
     {
       if (reader.IsDBNull(9)) throw new InvalidDataException("图片附件缺失。");
@@ -263,8 +271,9 @@ public sealed partial class ClipStore
   static ClipItem ReadItem(SqliteDataReader reader)
   {
     var item = ReadItem(reader, reader.GetString(4), reader.IsDBNull(8) ? null : reader.GetString(8));
+    item.Note = ReadNote(reader.GetValue(9));
     // Keep the pin cursor valid if the last item of a page is deleted before the next query.
-    if (reader.FieldCount == 10) item.CursorPinRank = reader.GetInt64(9);
+    if (reader.FieldCount == 11) item.CursorPinRank = reader.GetInt64(10);
     return item;
   }
 

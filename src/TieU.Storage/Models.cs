@@ -9,6 +9,7 @@ public sealed class ClipQuery
   public string Source { get; set; } = "";
   public long Since { get; set; }
   public ClipFilter Filter { get; set; }
+  public bool HidePinned { get; set; }
 }
 
 public sealed class ImagePayload(byte[] png, byte[] thumbnail, int width, int height)
@@ -26,6 +27,7 @@ public sealed class ClipItem
   public bool Pinned { get; internal set; }
   public ClipKind Kind { get; internal set; }
   public string Source { get; internal set; } = "";
+  public string Note { get; internal set; } = "";
   public string? Text { get; internal set; }
   public byte[]? Png { get; internal set; }
   public int Width { get; internal set; }

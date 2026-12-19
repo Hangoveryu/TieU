@@ -110,6 +110,7 @@ public sealed partial class ClipStore
         result.Added++;
       }
       else result.Merged++;
+      MergeNote(item.Id, item.Note);
       if (item.Kind == ClipKind.Image) result.Images++;
     }
     if (result.Added + result.Merged != source.Number("SELECT count(*) FROM clips"))
@@ -140,8 +141,8 @@ public sealed partial class ClipStore
   static IEnumerable<(ClipItem item, byte[] hash)> ReadCurrent(SqliteConnection source,
     Func<byte[], ImagePayload>? decodeImage, List<long>? damaged = null)
   {
-    using var cmd = source.Query("""
-      SELECT id,kind,CAST(content AS BLOB),digest,CAST(source AS BLOB),created_at,pinned,width,height,byte_count,png,thumb
+    using var cmd = source.Query($"""
+      SELECT id,kind,CAST(content AS BLOB),digest,CAST(source AS BLOB),created_at,pinned,width,height,byte_count,png,thumb,{NoteSql}
       FROM clips LEFT JOIN image_data ON clip_id=id ORDER BY id
       """);
     using var reader = cmd.ExecuteReader();
@@ -191,6 +192,7 @@ public sealed partial class ClipStore
         throw new InvalidDataException("备份内容与元数据不符。");
       item.Id = ReadId(reader);
       item.Pinned = reader.GetBoolean(6);
+      item.Note = ReadNote(reader.GetValue(12));
       yield return (item, digest);
     }
   }

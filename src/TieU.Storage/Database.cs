@@ -71,6 +71,7 @@ internal static class Database
       if (db.String("PRAGMA journal_mode") != "wal" || db.Number("PRAGMA synchronous") != 2
         || db.Number("PRAGMA secure_delete") != 1 || db.Number("PRAGMA auto_vacuum") != 2)
         throw new InvalidDataException("数据库可靠性设置不可用。");
+      ClipStore.PrepareNotes(db);
       return db;
     }
     catch

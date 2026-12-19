@@ -34,7 +34,8 @@ public sealed partial class ClipStore : IDisposable
     byte[] hash = ClipData.Digest(item);
     using var tx = db.BeginTransaction();
     using var writer = new ClipWriter(db);
-    writer.Save(item, hash, false);
+    if (!writer.Save(item, hash, false))
+      item.Note = ReadNote(db.Value("SELECT " + NoteSql + " FROM clips WHERE id=@id", ("id", item.Id)));
     tx.Commit();
     item.Png = null;
     item.Thumbnail = null;
@@ -50,6 +51,8 @@ public sealed partial class ClipStore : IDisposable
     tx.Commit();
     return Convert.ToBoolean(result);
   }
+
+  public int CountPinned() => checked((int)db.Number("SELECT count(*) FROM clips WHERE pinned=1"));
 
   public IReadOnlyList<ClipItem> Delete(IReadOnlyList<long> ids)
   {
@@ -93,6 +96,7 @@ public sealed partial class ClipStore : IDisposable
       // 删除后又复制了同一内容时可能合并到新 ID，已重新排序的以新顺序为准。
       if (old.UndoPinRank > 0 && (inserted || PinRank(db, item.Id) == 0))
         SetPinRank(item.Id, old.UndoPinRank);
+      MergeNote(item.Id, old.Note);
     }
     tx.Commit();
     return added;
@@ -171,7 +175,8 @@ public sealed partial class ClipStore : IDisposable
   {
     ClipData.Validate(key, 128);
     ClipData.Validate(value, 4096, true);
-    if (!ValidSetting(key, value)) throw new ArgumentException("设置值不受支持。", nameof(value));
+    if (key.StartsWith("note:", StringComparison.Ordinal) || !ValidSetting(key, value))
+      throw new ArgumentException("设置值不受支持。", nameof(value));
     db.Execute("INSERT INTO settings(key,value) VALUES(@key,@value) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       ("key", key), ("value", value));
   }
