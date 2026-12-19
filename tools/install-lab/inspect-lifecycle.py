@@ -6,7 +6,7 @@ import stat
 import struct
 import sys
 
-VERSION = "2.1.2"
+VERSION = "2.2.0"
 
 
 def require(value, why):
