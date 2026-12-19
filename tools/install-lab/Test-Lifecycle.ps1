@@ -293,7 +293,7 @@ function Test-Rollback([string]$Target, [int]$Preserve) {
   $change = [IO.File]::ReadAllText($manifest).Replace($payload[$document], (Get-Digest $guide))
   [IO.File]::WriteAllText($manifest, $change)
   Set-LabValue $registration ManifestSHA256 (Get-Digest $manifest)
-  Set-LabValue $registration DisplayVersion '2.1.2'
+  Set-LabValue $registration DisplayVersion '2.2.0'
   $size = (Get-ChildItem -LiteralPath $Target -File -Force | Measure-Object Length -Sum).Sum
   Set-LabValue $registration EstimatedSize ([int][Math]::Ceiling($size / 1024)) DWord
   $before = Get-InstallState $Target
