@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -10,6 +11,7 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using TieU.Capture;
 using TieU.Desktop.History;
+using TieU.Desktop.Themes;
 using TieU.Storage;
 
 namespace TieU.Desktop.Views;
@@ -19,6 +21,15 @@ public partial class PreviewView : UserControl
   private MainWindow _parent = null!;
   private ClipItem? _item;
   private string _original = "";
+  private string _verb = "复制";
+  private string[]? _parts;
+  private (string label, string value) _separator;
+  private bool _reversed;
+  private static readonly (string label, string value)[] Separators =
+  {
+    ("换行", Environment.NewLine), ("空格", " "), ("逗号", ","), ("顿号", "、"),
+    ("制表符", "\t"), ("不分隔", "")
+  };
   private bool _isImage;
   internal bool IsImage => _isImage;
   private bool _fit = true;
@@ -31,8 +42,9 @@ public partial class PreviewView : UserControl
   internal void SetTarget(bool paste, string target, bool textOnly, bool windowOnly)
   {
     Place.Text = paste ? target : textOnly ? "原输入框只接受文字" : "仅写入剪贴板";
-    Default.Content = windowOnly ? "粘贴" : paste ? "回贴" : "复制";
+    _verb = windowOnly ? "粘贴" : paste ? "回贴" : "复制";
     Copy.Visibility = paste ? Visibility.Visible : Visibility.Collapsed;
+    RefreshSelection();
   }
 
   internal async Task OpenAsync(ClipItem item)
@@ -64,11 +76,51 @@ public partial class PreviewView : UserControl
     SaveButton.IsEnabled = Default.IsEnabled = Copy.IsEnabled = true;
   }
 
-  internal void OpenMerged(string text, int count)
+  internal void OpenMerged(string[] parts)
   {
     Clear();
-    Details.Text = $"按选择顺序合并 {count} 条，每条之间换行";
-    SetText(text, "DocumentMultiple");
+    _parts = parts;
+    _separator = Separators[0];
+    _reversed = false;
+    MergeOptions.Visibility = parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+    Compose();
+  }
+
+  private void Compose()
+  {
+    if (_parts == null) return;
+    Details.Text = $"{_parts.Length} 条 · {(_reversed ? "已反转" : "按选择顺序")}";
+    SeparatorLabel.Text = _separator.label;
+    AutomationProperties.SetName(SeparatorChoice, "分隔符，" + _separator.label);
+    // 重新拼接原条目，不按换行拆分用户复制的多行文本。
+    var ordered = _reversed ? _parts.AsEnumerable().Reverse() : _parts.AsEnumerable();
+    SetText(string.Join(_separator.value, ordered), "DocumentMultiple");
+  }
+
+  private void ReverseOrder(object sender, RoutedEventArgs e)
+  {
+    if (!MergeOptions.IsEnabled || _parts == null) return;
+    _reversed = !_reversed;
+    Compose();
+  }
+
+  private void ChooseSeparator(object sender, RoutedEventArgs e)
+  {
+    var menu = _parent.CreateMenu(SeparatorChoice);
+    foreach (var option in Separators)
+    {
+      var item = new MenuItem { Header = option.label };
+      if (option == _separator)
+        item.Icon = new Glyph { Kind = "Checkmark", Width = 16, Height = 16 };
+      item.Click += (_, _) =>
+      {
+        if (!MergeOptions.IsEnabled || _parts == null) return;
+        _separator = option;
+        Compose();
+      };
+      menu.Items.Add(item);
+    }
+    menu.IsOpen = true;
   }
 
   private void SetText(string text, string icon)
@@ -91,8 +143,68 @@ public partial class PreviewView : UserControl
   private void TextState()
   {
     Revert.IsEnabled = Editor.Text != _original;
-    Stats.Text = $"{Editor.Text.Length:N0} 字符 · 修改不影响原记录";
-    Default.IsEnabled = Copy.IsEnabled = Editor.Text.Length > 0;
+    // 先还原再重组，避免分隔符或顺序变化覆盖临时编辑。
+    MergeOptions.IsEnabled = !Revert.IsEnabled;
+    Default.IsEnabled = Copy.IsEnabled = FormatButton.IsEnabled = Editor.Text.Length > 0;
+    RefreshSelection();
+  }
+
+  private void RefreshSelection()
+  {
+    int length = _isImage ? 0 : Editor.SelectionLength;
+    Default.Content = length > 0 ? _verb + "选区" : _verb;
+    Copy.Content = length > 0 ? "复制选区" : "仅复制";
+    FormatLabel.Text = length > 0 ? "处理选区" : "处理文本";
+    AutomationProperties.SetName(FormatButton, FormatLabel.Text);
+    Stats.Text = MergeOptions.Visibility == Visibility.Visible && !MergeOptions.IsEnabled
+      ? "还原后可调整合并方式"
+      : length > 0 ? $"已选 {length:N0} / {Editor.Text.Length:N0} 字符"
+                   : $"{Editor.Text.Length:N0} 字符 · 修改不影响原记录";
+  }
+
+  private void SelectionChanged(object sender, RoutedEventArgs e)
+  {
+    _parent?.CancelSubmission();
+    if (Stats != null) RefreshSelection();
+  }
+
+  private void EditorCommand(object sender, ExecutedRoutedEventArgs e)
+  {
+    if (e.Command != ApplicationCommands.Copy || Editor.SelectionLength == 0) return;
+    e.Handled = true;
+    Submit(true);
+  }
+
+  private void ChooseFormat(object sender, RoutedEventArgs e)
+  {
+    var menu = _parent.CreateMenu(FormatButton);
+    int version = _version;
+    void Add(string label, Func<string, string> process)
+    {
+      var item = new MenuItem { Header = label };
+      item.Click += (_, _) =>
+      {
+        if (version != _version || !IsVisible) return;
+        bool selected = Editor.SelectionLength > 0;
+        string text = selected ? Editor.SelectedText : Editor.Text;
+        string result = process(text);
+        if (result.Length == 0) { _parent.Notify("处理后没有文字，已保留原内容"); return; }
+        if (result != text)
+        {
+          int start = selected ? Editor.SelectionStart : 0;
+          if (!selected) Editor.SelectAll();
+          Editor.SelectedText = result;
+          Editor.Select(start, selected ? result.Length : 0);
+        }
+        Editor.Focus();
+      };
+      menu.Items.Add(item);
+    }
+    Add("去除首尾空白", text => text.Trim());
+    Add("移除空行", PreviewText.RemoveBlankLines);
+    Add("合为一行", PreviewText.JoinLines);
+    Add("按行去重", PreviewText.DistinctLines);
+    menu.IsOpen = true;
   }
 
   internal void Clear()
@@ -100,6 +212,8 @@ public partial class PreviewView : UserControl
     _version++;
     _isImage = false;
     _item = null;
+    _parts = null;
+    MergeOptions.Visibility = Visibility.Collapsed;
     Picture.Source = null;
     _original = "";
     Editor.IsUndoEnabled = false;
@@ -120,7 +234,8 @@ public partial class PreviewView : UserControl
   internal void Submit(bool copyOnly)
   {
     if (!Default.IsEnabled) return;
-    _ = _parent.CommitAsync(_item?.Id ?? 0, copyOnly, _isImage ? null : Editor.Text);
+    string? text = _isImage ? null : Editor.SelectionLength > 0 ? Editor.SelectedText : Editor.Text;
+    _ = _parent.CommitAsync(_item?.Id ?? 0, copyOnly, text);
   }
 
   private void Resize(double? scale = null, Point? pointer = null)

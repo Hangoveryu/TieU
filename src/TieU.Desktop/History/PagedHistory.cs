@@ -33,6 +33,7 @@ internal sealed class PagedHistory : IList, IDisposable
   public event Action? PageReady;
 
   public int Count => _order.Count;
+  internal long IdAt(int index) => _order[index];
 
   // WPF keeps the selected object even after its container is recycled. An
   // evicted placeholder would never finish loading when the user scrolls back.

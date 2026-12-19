@@ -40,6 +40,13 @@ public partial class MainWindow
     bool ctrl = modifiers == ModifierKeys.Control;
     bool plain = modifiers == ModifierKeys.None;
 
+    if (_draggingPin)
+    {
+      if (key == Key.Escape) CancelPress();
+      e.Handled = true;
+      return;
+    }
+
     if (Options.IsVisible && Options.HandleKey(key, modifiers))
     {
       e.Handled = true;
@@ -74,7 +81,7 @@ public partial class MainWindow
     {
       e.Handled = true;
       int index = key - Key.D1;
-      if (AltHints && !e.IsRepeat && !_loading && !_editing && !_sending && _chosen.Count == 0 &&
+      if (AltHints && !e.IsRepeat && !_loading && !_editing && !IsSending && _chosen.Count == 0 &&
           _rows != null && index < _rows.Count)
       {
         MoveTo(index);
@@ -114,8 +121,19 @@ public partial class MainWindow
       if (!e.IsRepeat) _ = MergeAsync();
       return;
     }
-    if (Selection?.Item is not { } item || _sending || _editing) return;
-    if (plain && key == Key.Enter)
+    if (Selection?.Item is not { } item || IsSending || _editing) return;
+    if (ctrl && key == Key.O && Selection.IsLink)
+    {
+      e.Handled = true;
+      if (!e.IsRepeat) _ = OpenLinkAsync(item.Id);
+    }
+    else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key is Key.Up or Key.Down &&
+             item.Pinned && _chosen.Count == 0)
+    {
+      e.Handled = true;
+      if (!e.IsRepeat) _ = ShiftPinAsync(Selection, key == Key.Up ? -1 : 1);
+    }
+    else if (plain && key == Key.Enter)
     {
       e.Handled = true;
       if (!e.IsRepeat) _ = CommitAsync(item.Id);

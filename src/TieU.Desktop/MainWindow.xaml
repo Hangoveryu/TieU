@@ -15,6 +15,17 @@
                   ResizeBorderThickness="5" UseAeroCaptionButtons="False" />
   </WindowChrome.WindowChrome>
   <Window.Resources>
+    <Style TargetType="RadioButton" x:Key="HistoryTab" BasedOn="{StaticResource Tab}">
+      <Style.Triggers>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding IsVisible, ElementName=BackToTop}" Value="True" />
+            <Condition Binding="{Binding IsVisible, ElementName=Refresh}" Value="True" />
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Padding" Value="7,0" />
+        </MultiDataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style TargetType="Button" x:Key="RowButton" BasedOn="{StaticResource IconButton}">
       <Setter Property="Height" Value="28" />
       <Setter Property="Width" Value="28" />
@@ -51,6 +62,7 @@
                 Background="{DynamicResource RowFill}" BorderThickness="{DynamicResource RowThickness}"
                 BorderBrush="{DynamicResource RowStroke}"
                 MouseEnter="EnterRow"
+                PreviewMouseDown="BeginMiddle" PreviewMouseUp="EndMiddle"
                 PreviewMouseLeftButtonDown="BeginClick" PreviewMouseLeftButtonUp="EndClick"
                 PreviewMouseRightButtonUp="RowContext">
           <Grid Margin="0,0,6,0">
@@ -86,9 +98,27 @@
                 LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxHeight="40" TextTrimming="CharacterEllipsis"
                 Foreground="{DynamicResource Ink}"
                 Term="{Binding DataContext.Word, RelativeSource={RelativeSource AncestorType=ListBox}}" />
-              <TextBlock x:Name="Meta" Text="{Binding Detail}" FontSize="12" FontFamily="{DynamicResource MetaFont}"
-                         Foreground="{DynamicResource Muted}"
-                         TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+              <DockPanel Margin="0,2,0,0" TextElement.FontFamily="{DynamicResource MetaFont}" TextElement.FontSize="12">
+                <Button x:Name="SourceButton" Visibility="{Binding HasSource, Converter={StaticResource Visible}}"
+                        Click="SourceClicked" Focusable="False" Padding="0" MinHeight="0" MaxWidth="102"
+                        FontSize="12" FontFamily="{DynamicResource MetaFont}"
+                        Foreground="{Binding Foreground, ElementName=Meta}" ToolTip="筛选此来源，再点取消"
+                        AutomationProperties.Name="{Binding SourceName, StringFormat=筛选来源 {0}}">
+                  <TextBlock Text="{Binding SourceName}" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="TextDecorations" Value="Underline" />
+                          </Trigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Button>
+                <TextBlock x:Name="Meta" Text="{Binding Detail}" Foreground="{DynamicResource Muted}"
+                           TextTrimming="CharacterEllipsis" />
+              </DockPanel>
             </StackPanel>
             <Grid Grid.Column="3" Width="56" Margin="3,0,0,0" VerticalAlignment="Center">
               <TextBlock x:Name="Length" Text="{Binding LengthHint}" FontSize="12" Margin="0,0,6,0"
@@ -255,14 +285,20 @@
               </Grid>
               <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1" Margin="12,1,12,0">
                 <DockPanel Height="36">
+                  <Button x:Name="BackToTop" DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                          ToolTip="回到顶部" Visibility="Collapsed" Width="26" Click="TopClicked">
+                    <ui:Glyph Kind="ArrowLeft" Width="18" Height="18" RenderTransformOrigin="0.5,0.5">
+                      <ui:Glyph.RenderTransform><RotateTransform Angle="90" /></ui:Glyph.RenderTransform>
+                    </ui:Glyph>
+                  </Button>
                   <Button x:Name="Refresh" DockPanel.Dock="Right" Style="{StaticResource TextButton}"
-                          ToolTip="有新记录，点击刷新" Visibility="Collapsed" Click="RefreshClick" Content="新记录" />
+                          ToolTip="有新记录，点击刷新" Visibility="Collapsed" Click="RefreshClick" Padding="2,4" Content="新记录" />
                   <StackPanel Orientation="Horizontal" x:Name="Tabs">
-                    <RadioButton x:Name="All" Content="全部" Tag="All" Style="{StaticResource Tab}" Checked="KindChanged" />
-                    <RadioButton Content="文字" Tag="Text" Style="{StaticResource Tab}" Checked="KindChanged" />
-                    <RadioButton Content="图片" Tag="Image" Style="{StaticResource Tab}" Checked="KindChanged" />
-                    <RadioButton Content="链接" Tag="Link" Style="{StaticResource Tab}" Checked="KindChanged" />
-                    <RadioButton Content="置顶" Tag="Pinned" Style="{StaticResource Tab}" Checked="KindChanged" />
+                    <RadioButton x:Name="All" Content="全部" Tag="All" Style="{StaticResource HistoryTab}" Checked="KindChanged" />
+                    <RadioButton Content="文字" Tag="Text" Style="{StaticResource HistoryTab}" Checked="KindChanged" />
+                    <RadioButton Content="图片" Tag="Image" Style="{StaticResource HistoryTab}" Checked="KindChanged" />
+                    <RadioButton Content="链接" Tag="Link" Style="{StaticResource HistoryTab}" Checked="KindChanged" />
+                    <RadioButton Content="置顶" Tag="Pinned" Style="{StaticResource HistoryTab}" Checked="KindChanged" />
                   </StackPanel>
                 </DockPanel>
               </Border>
@@ -283,8 +319,12 @@
                        ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True"
                        VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
                        VirtualizingPanel.CacheLength="0.5" SelectionChanged="SelectionChanged"
+                       PreviewMouseMove="DragPinned" PreviewMouseLeftButtonUp="DropPinned"
+                       LostMouseCapture="CaptureEnded"
                        ScrollViewer.ScrollChanged="HistoryScrolled"
                        AutomationProperties.Name="剪贴板历史" />
+              <Border x:Name="DropLine" Height="2" CornerRadius="1" VerticalAlignment="Top"
+                      Margin="12,0,16,0" Visibility="Collapsed" IsHitTestVisible="False" Background="{DynamicResource Accent}" />
               <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center" Margin="20,0">
                 <Image x:Name="EmptyLogo" Source="/TieU;component/Assets/Brand.png" Width="50" Height="50"
                        RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,9" />

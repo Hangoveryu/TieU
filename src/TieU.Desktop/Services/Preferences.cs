@@ -40,7 +40,9 @@ internal sealed class Preferences
     if (preset != null && ClipStore.IsThemePreset(preset)) p.ThemePreset = preset;
     if (GlobalHotKey.TryNormalize(db.GetSetting("shortcut") ?? "", out string normalized))
       p.Shortcut = normalized;
-    p.Days = db.GetSetting("retention_days") switch { "1" => 1, "3" => 3, _ => 5 };
+    string? days = db.GetSetting("retention_days");
+    if (days != null && ClipStore.IsRetentionDays(days))
+      p.Days = int.Parse(days, CultureInfo.InvariantCulture);
     if (int.TryParse(db.GetSetting("width"), out int w) && w is >= 328 and <= 1920) p.Width = w;
     if (int.TryParse(db.GetSetting("height"), out int h) && h is >= 380 and <= 2160) p.Height = h;
     string? pause = db.GetSetting("pause_until");

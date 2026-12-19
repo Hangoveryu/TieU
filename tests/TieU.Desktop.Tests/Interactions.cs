@@ -27,6 +27,7 @@ internal static partial class Program
     var keys = new byte[256];
     if (modifiers.HasFlag(ModifierKeys.Control)) keys[0x11] = keys[0xa2] = 0x80;
     if (modifiers.HasFlag(ModifierKeys.Alt)) keys[0x12] = keys[0xa4] = 0x80;
+    if (modifiers.HasFlag(ModifierKeys.Shift)) keys[0x10] = keys[0xa0] = 0x80;
     try
     {
       Check(SetKeyboardState(keys) && Keyboard.Modifiers == modifiers, "private modifiers " + modifiers);
@@ -80,6 +81,7 @@ internal static partial class Program
     Check(panel.Preview.Editor.Text == items[1].Item!.Text + Environment.NewLine + items[0].Item!.Text,
       "merge order follows clicks");
     await Snap(panel, "merge");
+    await CheckPreviewActions(panel);
     KeyPress(panel, Key.Escape);
     KeyPress(panel, Key.Escape);
     Check(panel.DefaultBar.IsVisible && !items[1].IsChosen, "exit merge");
@@ -130,6 +132,7 @@ internal static partial class Program
     Check(KeyInput(Key.Enter, ctrl), "Ctrl Enter accepts edit");
     await Until(() => ClipboardWriter.CurrentSequence != before && panel.Preview.Default.IsEnabled, "edited copy");
     Check(Clipboard.GetText() == panel.Preview.Editor.Text, "edited payload");
+    await CheckSelectionCopy(panel);
     KeyPress(panel, Key.Escape);
     panel.Conceal();
     await panel.OpenAsync(false);

@@ -40,7 +40,7 @@ public partial class MainWindow
     _arrival.Stop();
     _query?.Cancel();
     _loading = true;
-    _selectedAtPress = 0;
+    CancelPress();
     _debounce.Stop();
     // 清空条件尽快恢复历史，同一次输入产生的文本变更仍可合并。
     _debounce.Interval = TimeSpan.FromMilliseconds(Search.Text.Length == 0 ? 1 : 85);
@@ -75,7 +75,7 @@ public partial class MainWindow
     _ = ReloadAsync();
   }
 
-  private bool KeepOrder => _interacted || _menu?.IsOpen == true || _chosen.Count != 0 || _sending ||
+  private bool KeepOrder => _interacted || _menu?.IsOpen == true || _chosen.Count != 0 || IsSending ||
     _editing || !InHistory || _selectedAtPress != 0 || History.IsMouseOver || _loading || _debounce.IsEnabled;
 
   private void NewContent()
@@ -109,7 +109,7 @@ public partial class MainWindow
     var request = _query = new CancellationTokenSource();
     _loading = !automatic;
     _loadError = false;
-    _selectedAtPress = 0;
+    CancelPress();
     if (!automatic) _interacted = selection > 0;
     Refresh.Visibility = Visibility.Collapsed;
     ActiveFilter.Visibility = _since > 0 || _source != "" ? Visibility.Visible : Visibility.Collapsed;
@@ -218,13 +218,27 @@ public partial class MainWindow
   private void HistoryScrolled(object sender, ScrollChangedEventArgs e)
   {
     if (e.VerticalOffset > 0 && e.VerticalChange != 0) _interacted = true;
+    BackToTop.Visibility = e.VerticalOffset > 0 ? Visibility.Visible : Visibility.Collapsed;
+  }
+
+  private void TopClicked(object sender, RoutedEventArgs e)
+  {
+    MoveTo(0);
+    FocusSearch();
+  }
+
+  private void SourceClicked(object sender, RoutedEventArgs e)
+  {
+    if (_loading || IsSending || _editing ||
+        sender is not Button { DataContext: ClipRow { Item: { } item, HasSource: true } }) return;
+    _ = ApplyFilter(_since, string.Equals(_source, item.Source, StringComparison.OrdinalIgnoreCase) ? "" : item.Source);
   }
 
   private void UpdateCommands()
   {
     if (Commit == null) return;
     UpdateTarget();
-    bool ready = Selection?.Ready == true && !_sending;
+    bool ready = Selection?.Ready == true && !IsSending;
     Commit.IsEnabled = CopyButton.IsEnabled = PreviewButton.IsEnabled = ready;
     BatchBar.Visibility = _chosen.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     DefaultBar.Visibility = _chosen.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

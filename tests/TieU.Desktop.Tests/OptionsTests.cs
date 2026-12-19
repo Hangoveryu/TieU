@@ -106,7 +106,47 @@ internal static partial class Program
     await Click(settings.Source);
     await Click(settings.DataTab);
     await Click(settings.Five);
+    await Until(() => settings.RetentionOptions.IsEnabled, "initial retention saved");
     Check(await data.Run(db => db.GetSetting("retention_days")) == "5", "persist explicit default");
+    foreach (var (option, days) in new[] { (settings.Seven, 7), (settings.Fifteen, 15), (settings.Thirty, 30) })
+    {
+      await Click(option);
+      await Until(() => settings.RetentionOptions.IsEnabled, "retention update finished");
+      Check(prefs.Days == days && (await data.Run(Preferences.Read)).Days == days &&
+        option.IsChecked == true && settings.DowngradeHint.IsVisible, "persist extended retention " + days);
+    }
+    panel.Width = panel.MinWidth;
+    panel.Height = panel.MinHeight;
+    await Snap(panel, "retention-compact");
+    Check(settings.Thirty.ActualWidth > 60 && settings.Thirty.ActualHeight >= 30 &&
+      settings.DowngradeHint.TranslatePoint(new Point(0, settings.DowngradeHint.ActualHeight), settings.Scroller).Y
+      <= settings.Scroller.ViewportHeight + 1, "all day options and downgrade hint fit the compact viewport");
+    panel.Width = width;
+    panel.Height = height;
+    long stamp = DateTimeOffset.UtcNow.AddDays(-10).ToUnixTimeMilliseconds();
+    var sample = await data.Run(db =>
+    {
+      long old = db.RecordText("保留期限测试·普通", "fixture", stamp).Id;
+      long pinned = db.RecordText("保留期限测试·置顶", "fixture", stamp).Id;
+      db.TogglePin(pinned);
+      return (old, pinned);
+    });
+    await session.CleanAsync();
+    bool prompted = false;
+    settings.Five.IsChecked = true;
+    await settings.ChangeRetentionAsync("5", (caption, message) =>
+    {
+      prompted = caption == "缩短保留时间" && message.Contains("120 小时");
+      return false;
+    });
+    Check(prompted && settings.Thirty.IsChecked == true && prefs.Days == 30 &&
+      await data.Run(db => Preferences.Read(db).Days == 30 && db.Get(sample.old) != null),
+      "cancel shorter retention restores radio and keeps data");
+    await settings.ChangeRetentionAsync("5", (_, _) => true);
+    Check(settings.Five.IsChecked == true && !settings.DowngradeHint.IsVisible && prefs.Days == 5 &&
+      await data.Run(db => Preferences.Read(db).Days == 5 && db.Get(sample.old) == null &&
+        db.Get(sample.pinned)?.Pinned == true), "shorter retention cleans only expired unpinned records");
+    await data.Execute(db => db.Delete(new[] { sample.pinned }));
     await Click(panel.Back);
     foreach (string invalid in new[] { "?", "-1", "00", "01", " 0", "+0", "9223372036854775806", "253402300800000" })
     {
@@ -127,7 +167,7 @@ internal static partial class Program
         Check((await data.Run(Preferences.Read)) is { Theme: "dark", ThemePreset: "sky" },
           "unsupported preset uses classic appearance without losing dark mode");
       }
-      foreach (string invalid in new[] { "01", "03", "1 ", "+1", "-1", "0", "2" })
+      foreach (string invalid in new[] { "01", "03", "1 ", "+1", "-1", "0", "2", "07", "015", "30 ", "31" })
       {
         using var cmd = update.CreateCommand();
         cmd.CommandText = "UPDATE settings SET value=@value WHERE key='retention_days'";

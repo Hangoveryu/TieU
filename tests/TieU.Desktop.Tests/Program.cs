@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -150,7 +151,8 @@ internal static partial class Program
     options.Theme = "light";
     Palette.Apply(options.Theme, options.ThemePreset);
     using var session = new HistorySession(files, data, options);
-    var panel = new MainWindow(session);
+    var openedLinks = new List<Uri>();
+    var panel = new MainWindow(session, openWeb: openedLinks.Add);
     session.OptionsChanged += () =>
     {
       Palette.Apply(options.Theme, options.ThemePreset);
@@ -269,6 +271,7 @@ internal static partial class Program
     await Click(panel.Back);
     await Regression(panel, session);
     await Interactions(panel);
+    await QuickActions(panel, session, openedLinks);
     await CommitTests(panel, session);
     await OptionsTests(panel, session);
     await PrivacyTests(panel, session);

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -71,9 +72,10 @@ public partial class SettingsView : UserControl
     else SystemTheme.IsChecked = true;
     foreach (RadioButton option in Presets.Children)
       option.IsChecked = (string)option.Tag == Prefs.ThemePreset;
-    if (Prefs.Days == 1) One.IsChecked = true;
-    else if (Prefs.Days == 3) Three.IsChecked = true;
-    else Five.IsChecked = true;
+    string days = Prefs.Days.ToString(CultureInfo.InvariantCulture);
+    foreach (RadioButton option in RetentionOptions.Children)
+      option.IsChecked = (string)option.Tag == days;
+    DowngradeHint.Visibility = Prefs.Days > 5 ? Visibility.Visible : Visibility.Collapsed;
 
     Pause.Content = Prefs.IsPaused ? "继续记录" : "暂停记录";
     Recording.Text = _session.ListenerError ?? (!Prefs.IsPaused ? "正在记录" :
@@ -355,23 +357,26 @@ public partial class SettingsView : UserControl
       MessageBoxResult.No) == MessageBoxResult.Yes);
 
   private async void DayClick(object sender, RoutedEventArgs e)
+    => await ChangeRetentionAsync((string)((RadioButton)sender).Tag, Confirm);
+
+  internal async Task ChangeRetentionAsync(string value, Func<string, string, bool> confirm)
   {
-    int days = int.Parse((string)((RadioButton)sender).Tag);
+    int days = int.Parse(value, CultureInfo.InvariantCulture);
     if (_adjustingDays || _fileOperation) { RefreshState(); return; }
     _adjustingDays = true;
-    One.IsEnabled = Three.IsEnabled = Five.IsEnabled = false;
+    RetentionOptions.IsEnabled = false;
     try
     {
       if (days < Prefs.Days)
       {
         long cutoff = DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds();
         int count = await _session.Data.Run(store => store.CountExpired(cutoff));
-        if (!IsVisible || !Confirm("缩短保留时间",
+        if (!Data.IsVisible || !confirm("缩短保留时间",
           $"改为 {days} 天后，超过 {days * 24} 小时的未置顶记录将自动删除。当前有 {count} 条符合条件，删除后无法撤销。要继续吗？"))
           return;
       }
       // Persist explicit defaults too. Never schedule irreversible work for an unsaved value.
-      await _session.SaveOptionAsync("retention_days", days.ToString());
+      await _session.SaveOptionAsync("retention_days", value);
       bool shorter = days < Prefs.Days;
       Prefs.Days = days;
       if (shorter) await _session.CleanAsync();
@@ -381,7 +386,7 @@ public partial class SettingsView : UserControl
     finally
     {
       _adjustingDays = false;
-      One.IsEnabled = Three.IsEnabled = Five.IsEnabled = true;
+      RetentionOptions.IsEnabled = true;
       RefreshState();
     }
   }
@@ -491,6 +496,8 @@ public partial class SettingsView : UserControl
     Group("定位与查找");
     Line("↑ ↓ / PgUp PgDn", "移动选中项或翻页");
     Line("Ctrl + F", "在历史中查找");
+    Line("点击来源", "筛选此来源，再点取消");
+    Line("Ctrl + Home", "搜索框为空时回到顶部");
     Line("Alt + 1 … 9", "快选前九项，松开 Alt 执行");
     Line("F5", "更新当前列表");
     Group("复用与管理");
@@ -498,8 +505,11 @@ public partial class SettingsView : UserControl
     Line("Ctrl + C", "仅复制选中内容");
     Line("F2", "预览，临时编辑或保存图片");
     Line("Ctrl + M", "依次选取文字，Enter 合并");
-    Line("Ctrl + Enter", "使用预览中的内容");
+    Line("Ctrl + Enter", "使用预览中的选区或全文");
+    Line("Ctrl + O", "在默认浏览器中打开链接");
     Line("Ctrl + P", "置顶或取消置顶");
+    Line("Ctrl + Shift + ↑ ↓", "移动置顶记录，也可直接拖动");
+    Line("鼠标中键", "单击删除一条记录");
     Line("Delete", "删除记录，搜索框为空时生效");
     Line("Ctrl + Z", "撤销刚才的删除");
     Line("Ctrl + ,", "打开设置");

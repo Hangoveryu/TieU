@@ -229,12 +229,25 @@
         </StackPanel>
         <StackPanel x:Name="Data" Visibility="Collapsed">
           <TextBlock Text="自动清理" Style="{StaticResource Caption}" />
-          <UniformGrid Rows="1" Height="32" Margin="0,1,0,7">
-            <RadioButton x:Name="One" Content="1 天" Tag="1" GroupName="Days" Style="{StaticResource Choice}" Click="DayClick" />
-            <RadioButton x:Name="Three" Content="3 天" Tag="3" GroupName="Days" Style="{StaticResource Choice}" Click="DayClick" />
-            <RadioButton x:Name="Five" Content="5 天" Tag="5" GroupName="Days" Style="{StaticResource Choice}" Click="DayClick" />
+          <UniformGrid x:Name="RetentionOptions" Columns="3" Margin="0,1,0,1">
+            <UniformGrid.Resources>
+              <Style TargetType="RadioButton" BasedOn="{StaticResource Choice}">
+                <Setter Property="GroupName" Value="Days" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+                <EventSetter Event="Click" Handler="DayClick" />
+              </Style>
+            </UniformGrid.Resources>
+            <RadioButton x:Name="One" Content="1 天" Tag="1" />
+            <RadioButton x:Name="Three" Content="3 天" Tag="3" />
+            <RadioButton x:Name="Five" Content="5 天" Tag="5" />
+            <RadioButton x:Name="Seven" Content="7 天" Tag="7" />
+            <RadioButton x:Name="Fifteen" Content="15 天" Tag="15" />
+            <RadioButton x:Name="Thirty" Content="30 天" Tag="30" />
           </UniformGrid>
           <TextBlock Style="{StaticResource Hint}" Text="从最后一次复制起计算，每天按 24 小时计。置顶记录始终保留。" />
+          <TextBlock x:Name="DowngradeHint" Style="{StaticResource Hint}" Visibility="Collapsed"
+                     Text="如需回退到 2.1 或 2.0，请先创建备份。旧版会按 5 天清理。" />
           <TextBlock Text="本机存储" Style="{StaticResource Caption}" />
           <DockPanel Margin="3,0">
             <Button x:Name="Folder" Content="打开目录" Style="{StaticResource Action}" DockPanel.Dock="Right" Click="OpenDirectory" />

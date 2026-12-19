@@ -9,9 +9,22 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <DockPanel Margin="15,9,15,8">
+    <DockPanel Margin="15,6,13,5" MinHeight="22">
       <ui:Glyph x:Name="Kind" DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,6,0"
                 Foreground="{DynamicResource Muted}" />
+      <StackPanel x:Name="MergeOptions" DockPanel.Dock="Right" Orientation="Horizontal"
+                  Visibility="Collapsed">
+        <Button x:Name="SeparatorChoice" Style="{StaticResource TextButton}" Click="ChooseSeparator"
+                ToolTip="更换记录之间的分隔符">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="SeparatorLabel" VerticalAlignment="Center" />
+            <Path Data="M0,0 L3.5,3.5 7,0" Stroke="{Binding Foreground, ElementName=SeparatorChoice}"
+                  StrokeThickness="1.25" Margin="5,2,0,0" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="Reverse" Style="{StaticResource TextButton}" Click="ReverseOrder"
+                Content="反转顺序" ToolTip="仅反转记录顺序，保留每条记录内部的换行" />
+      </StackPanel>
       <TextBlock x:Name="Details" Foreground="{DynamicResource Secondary}" FontSize="12"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
@@ -19,6 +32,8 @@
              Margin="13,0,13,0" Padding="10,9" VerticalScrollBarVisibility="Auto"
              HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top"
              MaxLength="1048576" SpellCheck.IsEnabled="False" TextChanged="TextEdited"
+             IsInactiveSelectionHighlightEnabled="True" SelectionChanged="SelectionChanged"
+             CommandManager.PreviewExecuted="EditorCommand"
              AutomationProperties.Name="临时编辑文本" />
     <Border Grid.Row="1" Background="{DynamicResource Subtle}" Margin="13,0" Visibility="Collapsed"
             x:Name="CanvasBox" CornerRadius="5" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
@@ -34,6 +49,14 @@
     </Border>
     <DockPanel x:Name="TextActions" Grid.Row="2" Margin="14,5,14,6">
       <Button x:Name="Revert" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Click="Reset" Content="还原" />
+      <Button x:Name="FormatButton" DockPanel.Dock="Right" Style="{StaticResource TextButton}"
+              Click="ChooseFormat" ToolTip="优先处理选中的文字，原记录保持不变">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="FormatLabel" Text="处理文本" VerticalAlignment="Center" />
+          <Path Data="M0,0 L3.5,3.5 7,0" Stroke="{Binding Foreground, ElementName=FormatButton}"
+                StrokeThickness="1.25" Margin="5,2,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
       <TextBlock x:Name="Stats" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
                  Foreground="{DynamicResource Muted}" />
     </DockPanel>

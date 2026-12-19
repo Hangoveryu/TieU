@@ -37,7 +37,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   private Preferences Prefs => _session.Preferences;
   private int _generation;
   private bool _fixed;
-  private bool _sending => _submission != null;
+  internal bool IsSending => _submission != null;
   private bool _opening;
   private bool _released;
   private bool _altHints;
@@ -71,10 +71,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private readonly Action<string>? _notifyTray;
 
-  internal MainWindow(HistorySession session, Action<string>? notifyTray = null)
+  internal MainWindow(HistorySession session, Action<string>? notifyTray = null, Action<Uri>? openWeb = null)
   {
     _session = session;
     _notifyTray = notifyTray;
+    _openWeb = openWeb ?? OpenDefaultBrowser;
     InitializeComponent();
     // With zero glass, .NET Framework WindowChrome passes this value to the
     // native region as an ellipse diameter. Match the centre of the outline.
@@ -267,14 +268,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
   {
     AltHints = false;
     _quickId = 0;
-    _selectedAtPress = 0;
+    CancelPress();
     _composition = null;
     if (!_restoringFocus) CancelSubmission();
-    if (_fixed || _released || _modal || _sending || _session.Busy || _menu?.IsOpen == true) return;
+    if (_fixed || _released || _modal || IsSending || _session.Busy || _menu?.IsOpen == true) return;
     int generation = _generation;
     Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
     {
-      if (!_fixed && !_released && IsVisible && !IsActive && !_modal && !_sending &&
+      if (!_fixed && !_released && IsVisible && !IsActive && !_modal && !IsSending &&
           !_session.Busy && generation == _generation && _menu?.IsOpen != true) Conceal();
     }));
   }
@@ -302,7 +303,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     _quickId = 0;
     _composition = null;
     _interacted = false;
-    _selectedAtPress = 0;
+    CancelPress();
     _kind = ClipFilter.All;
     _source = "";
     FilterLabel.Text = "";
@@ -319,7 +320,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     History.ItemsSource = null;
     _rows?.Dispose();
     _rows = null;
-    Empty.Visibility = Refresh.Visibility = ActiveFilter.Visibility = Visibility.Collapsed;
+    BackToTop.Visibility = Empty.Visibility = Refresh.Visibility = ActiveFilter.Visibility = Visibility.Collapsed;
     Stats.Text = "";
     EndNotice();
     _undoTimer.Stop();
@@ -429,7 +430,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
   private void ShowOptions()
   {
-    if (_sending || _session.Suspended || (_session.Busy && !Options.FileOperation) || _modal) return;
+    if (IsSending || _session.Suspended || (_session.Busy && !Options.FileOperation) || _modal) return;
     _chosen.Clear();
     _rows?.RefreshChoices();
     SetPage(Options, "设置");

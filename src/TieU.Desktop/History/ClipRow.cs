@@ -27,6 +27,8 @@ internal sealed class ClipRow : INotifyPropertyChanged
   public string Group { get; private set; } = "";
   public bool HasGroup => Group.Length != 0;
   public string Detail { get; private set; } = "";
+  public string SourceName { get; private set; } = "";
+  public bool HasSource => SourceName.Length > 0;
   public string LengthHint { get; private set; } = "";
   public string Glyph => Item?.Kind switch { ClipKind.Link => "Link", ClipKind.Image => "Image", _ => "DocumentText" };
   public bool IsImage => Item?.Kind == ClipKind.Image;
@@ -37,7 +39,7 @@ internal sealed class ClipRow : INotifyPropertyChanged
   public bool IsChosen => _order.Length != 0;
   public string Order => _order;
   public string Shortcut => Index is >= 0 and < 9 ? (Index + 1).ToString() : "";
-  public string AccessibleText => Title + "，" + Detail + (Pinned ? "，已置顶" : "") +
+  public string AccessibleText => Title + "，" + SourceName + Detail + (Pinned ? "，已置顶" : "") +
     (IsChosen ? "，合并第 " + Order + " 条" : "");
 
   public BitmapSource? Thumbnail
@@ -80,6 +82,7 @@ internal sealed class ClipRow : INotifyPropertyChanged
     if (item.Kind == ClipKind.Text && item.Text is { Length: >= 36 } body)
       LengthHint = Encoding.UTF8.GetByteCount(body) == item.ByteCount ? new StringInfo(body).LengthInTextElements + " 字" : "长文本";
     Title = IsImage ? $"图片   {item.Width} × {item.Height}" : DisplayValue(item.Text ?? "", word);
+    SourceName = DisplayName(item.Source);
     Detail = Description(item, DateTime.Now);
     _order = order > 0 ? order.ToString() : "";
     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
@@ -95,8 +98,7 @@ internal sealed class ClipRow : INotifyPropertyChanged
 
   private static string Description(ClipItem item, DateTime now)
   {
-    string source = DisplayName(item.Source);
-    return (source.Length == 0 ? "" : source + "  ·  ") + RelativeTime(item.CreatedAt, now) +
+    return (item.Source.Length == 0 ? "" : "  ·  ") + RelativeTime(item.CreatedAt, now) +
       (item.Kind == ClipKind.Image ? "  ·  " + FormatBytes(item.ByteCount) : "");
   }
 
