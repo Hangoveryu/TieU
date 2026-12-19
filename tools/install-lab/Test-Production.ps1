@@ -319,7 +319,7 @@ try {
   $release = Join-Path $project 'release'
   Confirm-PlainDirectory $release
   . (Join-Path $project 'scripts\payload.ps1')
-  if ($version -cne '2.2.1') { throw 'version' }
+  if ($version -cne '2.3.0') { throw 'version' }
   $setupName = "tieu-setup-$version-x64.exe"
   $setup = Join-Path $release $setupName
   $report.gate = 'sha256'
