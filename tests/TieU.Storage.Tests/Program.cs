@@ -24,6 +24,7 @@ internal static partial class Program
     {
       Core();
       PagingAndFilters();
+      PinOrder();
       PanelSnapshots();
       ImageOperations();
       Expiration();

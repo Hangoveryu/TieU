@@ -138,6 +138,15 @@ internal static partial class Program
       Check(empty.Import(exported, Temp("explicit-before.db"), Decode).Settings == 1);
       Check(empty.GetSetting("retention_days") == "5" && empty.GetSetting("theme") == "light");
     }
+    foreach (string days in new[] { "7", "15", "30" })
+    {
+      source.SetSetting("retention_days", days);
+      string backup = Temp("long-" + days + ".db");
+      source.Backup(backup);
+      using var clean = new ClipStore(Temp("long-target-" + days + ".db"));
+      clean.Import(backup, Temp("long-before-" + days + ".db"), Decode);
+      Check(clean.GetSetting("retention_days") == days);
+    }
 
     string modified = Temp("bad-digest.db");
     File.Copy(exported, modified);

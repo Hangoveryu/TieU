@@ -33,6 +33,8 @@ public sealed class ClipItem
   public long ByteCount { get; internal set; }
   internal byte[]? Thumbnail { get; set; }
   internal byte[]? UndoDigest { get; set; }
+  internal long UndoPinRank { get; set; }
+  internal long? CursorPinRank { get; set; }
 }
 
 public sealed class ImportResult

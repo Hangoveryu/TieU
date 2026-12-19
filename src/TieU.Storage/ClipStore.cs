@@ -46,6 +46,7 @@ public sealed partial class ClipStore : IDisposable
     using var tx = db.BeginTransaction();
     object? result = db.Value("UPDATE clips SET pinned=1-pinned WHERE id=@id RETURNING pinned", ("id", id));
     if (result == null) throw new KeyNotFoundException("记录已不存在。");
+    db.Execute("DELETE FROM settings WHERE key=@key", ("key", PinKey(id)));
     tx.Commit();
     return Convert.ToBoolean(result);
   }
@@ -59,6 +60,11 @@ public sealed partial class ClipStore : IDisposable
     {
       var item = ReadById(id, true);
       if (item == null) continue;
+      if (item.Pinned)
+      {
+        item.UndoPinRank = PinRank(db, id);
+        db.Execute("DELETE FROM settings WHERE key=@key", ("key", PinKey(id)));
+      }
       db.Execute("DELETE FROM clips WHERE id=@id", ("id", id));
       removed.Add(item);
     }
@@ -82,7 +88,11 @@ public sealed partial class ClipStore : IDisposable
       item.Pinned = old.Pinned;
       item.Id = old.Id;
       if (!ClipData.Digest(item).SequenceEqual(old.UndoDigest)) throw BadDigest();
-      if (writer.Save(item, old.UndoDigest, true)) added++;
+      bool inserted = writer.Save(item, old.UndoDigest, true);
+      if (inserted) added++;
+      // 删除后又复制了同一内容时可能合并到新 ID，已重新排序的以新顺序为准。
+      if (old.UndoPinRank > 0 && (inserted || PinRank(db, item.Id) == 0))
+        SetPinRank(item.Id, old.UndoPinRank);
     }
     tx.Commit();
     return added;
@@ -169,11 +179,14 @@ public sealed partial class ClipStore : IDisposable
   internal static bool IsThemePreset(string value) =>
     value is "sky" or "ink" or "wheat" or "pine" or "polar" or "peach";
 
+  internal static bool IsRetentionDays(string value) =>
+    value is "1" or "3" or "5" or "7" or "15" or "30";
+
   static bool ValidSetting(string key, string value) => key switch
   {
     "theme" => value is "system" or "dark" or "light",
     "theme_preset" => IsThemePreset(value),
-    "retention_days" => value is "1" or "3" or "5",
+    "retention_days" => IsRetentionDays(value),
     _ => true
   };
 

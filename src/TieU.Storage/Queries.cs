@@ -20,10 +20,33 @@ public sealed partial class ClipStore
   {
     if (limit < 1 || limit > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
     if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
-    using var cmd = Filtered(query, after, limit, offset);
-    using var reader = cmd.ExecuteReader();
-    var result = new List<ClipItem>();
-    while (reader.Read()) result.Add(ReadItem(reader));
+    return Ordered<ClipItem>(query, after, limit, offset, ReadItem);
+  }
+
+  List<T> Ordered<T>(ClipQuery query, ClipItem? after, int? limit, int offset, Func<SqliteDataReader, T> read)
+  {
+    var result = new List<T>();
+    void Append(bool? pins)
+    {
+      using var cmd = Filtered(query, after, limit - result.Count, offset, orderOnly: !limit.HasValue, pins: pins);
+      using var reader = cmd.ExecuteReader();
+      while (reader.Read()) result.Add(read(reader));
+    }
+
+    // 自定义排序仅覆盖置顶组。普通历史继续顺序遍历 clip_order，避免为了数个置顶项重排十万行。
+    if (after?.Pinned != false && HasPinOrder())
+    {
+      Append(true);
+      if (query.Filter == ClipFilter.Pinned || result.Count == limit) return result;
+      if (offset > 0 && result.Count == 0)
+      {
+        using var count = Filtered(query, null, null, pins: true);
+        offset -= Convert.ToInt32(count.ExecuteScalar());
+      }
+      else offset = 0;
+      Append(false);
+    }
+    else Append(null);
     return result;
   }
 
@@ -35,14 +58,8 @@ public sealed partial class ClipStore
 
   // An open panel must keep its original order while new copies arrive. Keep only 8 bytes
   // per ID, not an open read transaction that would prevent WAL checkpoints for pinned panels.
-  public long[] ReadOrder(ClipQuery query)
-  {
-    using var cmd = Filtered(query, null, null, orderOnly: true);
-    using var reader = cmd.ExecuteReader();
-    var ids = new List<long>();
-    while (reader.Read()) ids.Add(reader.GetInt64(0));
-    return ids.ToArray();
-  }
+  public long[] ReadOrder(ClipQuery query) =>
+    Ordered(query, null, null, 0, reader => reader.GetInt64(0)).ToArray();
 
   // 只在当前连接上复用无条件查询的 ID。正文和第一屏摘要每次重读。
   private IReadOnlyList<long>? panelOrder;
@@ -116,7 +133,8 @@ public sealed partial class ClipStore
       """;
   }
 
-  SqliteCommand Filtered(ClipQuery query, ClipItem? after, int? limit, int offset = 0, bool orderOnly = false)
+  SqliteCommand Filtered(ClipQuery query, ClipItem? after, int? limit, int offset = 0,
+    bool orderOnly = false, bool? pins = null)
   {
     if (query == null) throw new ArgumentNullException(nameof(query));
     var predicates = new List<string>();
@@ -157,7 +175,15 @@ public sealed partial class ClipStore
       predicates.Add("created_at>=@since");
       args.Add(("since", query.Since));
     }
-    if (after != null)
+    if (pins.HasValue) predicates.Add(pins.Value ? "pinned=1" : "pinned=0");
+    if (after != null && pins == true)
+    {
+      predicates.Add("(" + RankSql + ",-created_at,-id)>(@rank,-@time,-@id)");
+      args.Add(("rank", after.CursorPinRank ?? PinRank(db, after.Id)));
+      args.Add(("time", after.CreatedAt));
+      args.Add(("id", after.Id));
+    }
+    else if (after != null && pins == null)
     {
       predicates.Add("(pinned,created_at,id)<(@pin,@time,@id)");
       args.Add(("pin", after.Pinned));
@@ -165,10 +191,13 @@ public sealed partial class ClipStore
       args.Add(("id", after.Id));
     }
     string sql = limit.HasValue
-      ? "SELECT " + Columns + Snippet(query.Text, args) + " FROM clips"
+      ? "SELECT " + Columns + Snippet(query.Text, args) +
+        (pins == true ? "," + RankSql + " AS pin_rank" : "") + " FROM clips"
       : orderOnly ? "SELECT id FROM clips" : "SELECT count(*) FROM clips";
     if (predicates.Count != 0) sql += " WHERE " + string.Join(" AND ", predicates);
-    if (limit.HasValue || orderOnly) sql += " ORDER BY pinned DESC,created_at DESC,id DESC";
+    if (limit.HasValue || orderOnly)
+      sql += pins == true ? " ORDER BY " + (limit.HasValue ? "pin_rank" : RankSql) + ",created_at DESC,id DESC"
+        : " ORDER BY pinned DESC,created_at DESC,id DESC";
     if (limit.HasValue)
     {
       sql += " LIMIT @limit";
@@ -231,8 +260,13 @@ public sealed partial class ClipStore
     return item;
   }
 
-  static ClipItem ReadItem(SqliteDataReader reader) =>
-    ReadItem(reader, reader.GetString(4), reader.IsDBNull(8) ? null : reader.GetString(8));
+  static ClipItem ReadItem(SqliteDataReader reader)
+  {
+    var item = ReadItem(reader, reader.GetString(4), reader.IsDBNull(8) ? null : reader.GetString(8));
+    // Keep the pin cursor valid if the last item of a page is deleted before the next query.
+    if (reader.FieldCount == 10) item.CursorPinRank = reader.GetInt64(9);
+    return item;
+  }
 
   static ClipItem ReadItem(SqliteDataReader reader, string source, string? text) => new()
   {

@@ -99,10 +99,13 @@ public sealed partial class ClipStore
       : ReadCurrent(source, decodeImage);
     foreach (var (item, hash) in records)
     {
+      // 恢复到空库时记录可能被重新编号，按新 ID 保存次序。合并时以本机设置为准。
+      long rank = wasEmpty && !legacy && item.Pinned ? PinRank(source, item.Id) : 0;
       // 来源按 ID 升序读取。发生冲突后继续递增，避免同一时间戳下的先后顺序倒置。
       if (item.Id <= lastId) item.Id = 0;
       if (writer.Save(item, hash, true))
       {
+        if (rank > 0) SetPinRank(item.Id, rank);
         lastId = item.Id;
         result.Added++;
       }
