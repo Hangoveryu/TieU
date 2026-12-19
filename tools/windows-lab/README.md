@@ -17,6 +17,8 @@ python -X utf8 tools/windows-lab/desktop.py
 
 ## 2.0 消息与格式
 
+2.2.1 扩展 `python -B -X utf8 tools/windows-lab/qt-images.py`，在私有窗口站内分别检查纯文字和图片。贴友测试进程写入合成内容，Qt 编辑器在提交点接收本地事件。对比直接提交与正常等待，覆盖有无窗口句柄的读取方、延后占用、持续占用和目标窗口模式。输出中 locked、clear 表示协调器返回后探测到的状态，none 表示没有投递。对照组不计入通过率。仅验证 Qt 编辑器收到的合成内容，不向真实聊天窗口发键。
+
 2.1.0 的 `python -B -X utf8 tools/windows-lab/panel.py` 在私有窗口站运行原生面板，生成 `theme-picker-*.png`、六组 `theme-*-light.png` 与 `theme-*-dark.png`，并检查快速切换、保存重开、紧凑窗口、文本对比度和高对比度资源。缩放截图来自 WPF 渲染，不改系统 DPI。详见[主题验证](../../docs/2.1.0预设主题验证.md)。
 
 2.1.2 在私有窗口站内使用 Windows Shell 的 IDataObject 复制合成 PNG，检查只提供 CF_HDROP 时的采集和原文件列表。运行 `python -B -X utf8 tools/windows-lab/clipboard.py`，再加 `--qt` 检查 Qt 提供的文件列表和附带文字。用例只在本次 `out/lab` 子目录创建合成文件，要求支持目录联接和硬链接。没有创建文件符号链接的权限时单独报告跳过。`panel.py` 使用独立历史库，在移走原文件后检查缩略图、预览和 Ctrl+C 输出的图片像素。

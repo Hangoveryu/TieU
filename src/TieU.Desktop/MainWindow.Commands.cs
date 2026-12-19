@@ -23,9 +23,17 @@ public partial class MainWindow
   private bool _chooseAtPress;
   private bool _editing;
   private ClipboardRequest? _submission;
+  private bool _submissionCancelled;
   private bool _restoringFocus;
 
-  internal void CancelSubmission() => _submission?.Cancel();
+  internal void CancelSubmission()
+  {
+    if (_submission == null) return;
+    // A cancelled continuation may not resume on the UI thread until after
+    // the request deadline. The shared token alone cannot tell these apart.
+    _submissionCancelled = true;
+    _submission.Cancel();
+  }
 
   private static bool ButtonAncestor(DependencyObject? child)
   {
@@ -319,33 +327,42 @@ public partial class MainWindow
     if (_released || IsSending || _editing || _loading || !IsVisible || _session.Busy) return;
     using var request = new ClipboardRequest(1500);
     _submission = request;
+    _submissionCancelled = false;
     int generation = _generation;
     bool sameWindow() => generation == _generation && IsVisible && !_released;
     bool current() => request.Active && sameWindow() && !_session.Busy;
     var target = copyOnly || !CanPaste ? null : _target;
     PasteOutcome? result = null;
+    string? panelNotice = null;
     UpdateCommands();
     try
     {
       uint before = ClipboardWriter.CurrentSequence;
       ClipItem? clip = temporary == null ? await _session.Data.Run(db => db.Get(id), request.Token) : null;
       if (!current()) return;
-      if (ClipboardWriter.CurrentSequence != before) { Notify("剪贴板已有新内容，本次已取消"); return; }
+      if (ClipboardWriter.CurrentSequence != before) { panelNotice = "剪贴板已有新内容，本次已取消"; return; }
       string? text = temporary ?? clip?.Text;
       uint sequence;
       if (text != null)
         sequence = await ClipboardWriter.WriteTextAsync(_hwnd, text, current, before, request);
       else if (clip?.Png != null)
         sequence = await ClipboardWriter.WriteImageAsync(_hwnd, clip.Png, current, before, request);
-      else { Notify("记录已不存在"); return; }
+      else { panelNotice = "记录已不存在"; return; }
       if (!current()) return;
-      if (sequence == 0) { Notify("剪贴板有变化或响应太慢，已取消回贴"); return; }
+      if (sequence == 0) { panelNotice = "剪贴板有变化或响应太慢，已取消回贴"; return; }
       // WM_PASTE may return normally on a plain EDIT that cannot consume an image.
       bool textOnly = target?.TextOnly == true && text == null;
       if (target != null && !textOnly)
       {
         _restoringFocus = true;
         try { result = await _session.Focus.TryPasteAsync(target, sequence, current, image: text == null); }
+        catch (Exception error)
+        {
+          // The clipboard was written, but an exception cannot tell us whether
+          // the target received the paste. Never suggest an immediate retry.
+          _session.Files.Log("clipboard.paste", error);
+          result = PasteOutcome.Unconfirmed;
+        }
         finally { _restoringFocus = false; }
       }
       if (!current()) return;
@@ -356,36 +373,59 @@ public partial class MainWindow
         ReturnToList();
       }
       UpdateTarget();
-      string feedback = result switch
+      panelNotice = result switch
       {
         PasteOutcome.Sent => "已发送到 " + ClipRow.DisplayName(target!.ProcessName),
-        PasteOutcome.ClipboardChanged => "剪贴板已有新内容，未发送",
-        PasteOutcome.ClipboardBusy => "剪贴板仍被占用，图片未粘贴。请核对后按 Ctrl+V",
-        PasteOutcome.Unconfirmed => "发送结果不确定，请检查原输入框",
-        PasteOutcome.ModifiersHeld => "组合键尚未松开，已改为仅复制",
         null when textOnly => "原输入框只接受文字，图片已复制",
         null => "已复制到剪贴板",
-        _ when target?.WindowOnly == true => "未能确认原窗口的焦点，已改为仅复制",
-        _ => "无法确认原输入框，已改为仅复制"
+        _ => null
       };
-      if (result == PasteOutcome.ClipboardBusy && !IsActive && !_fixed)
-        _notifyTray?.Invoke(feedback);
-      else Notify(feedback);
     }
     catch (OperationCanceledException) when (!request.Active) { }
     catch (Exception error)
     {
-      if (current()) Fail("clipboard.commit", error, "无法写入剪贴板，请重试");
-      else _session.Files.Log("clipboard.cancelled", error);
+      if (current()) panelNotice = "无法写入剪贴板，请重试";
+      _session.Files.Log(panelNotice == null ? "clipboard.cancelled" : "clipboard.commit", error);
     }
     finally
     {
       _submission = null;
       UpdateCommands();
-      if (sameWindow() && request.Expired)
-        Notify(result is PasteOutcome.Sent or PasteOutcome.Unconfirmed
-          ? "处理较慢，请先核对原输入框" : "处理超时，已停止回贴，请检查剪贴板");
-      if (sameWindow() && !IsActive && !_fixed) Conceal();
+      if (sameWindow()) FinishCommit(result, target?.WindowOnly == true, !request.Active, panelNotice);
     }
+  }
+
+  internal void FinishCommit(PasteOutcome? result, bool windowOnly, bool expired, string? panelNotice = null)
+  {
+    bool hide = !IsActive && !_fixed;
+    if (panelNotice != null) Notify(panelNotice);
+    else if (!_submissionCancelled && !_session.Busy)
+    {
+      // Route one final status after the focus handoff. Conceal clears in-panel
+      // notices, and only fixed strings without app or record details may leave it.
+      string? failure = result switch
+      {
+        PasteOutcome.Sent => null,
+        PasteOutcome.ClipboardChanged => "剪贴板已有新内容，未发送",
+        PasteOutcome.ClipboardBusy => "剪贴板仍被占用，未粘贴。请核对后按 Ctrl+V",
+        PasteOutcome.Unconfirmed => "发送结果不确定，请检查原输入框",
+        PasteOutcome.ModifiersHeld => "组合键尚未松开，已改为仅复制",
+        PasteOutcome.TimedOut => "回贴超时，未粘贴。请检查剪贴板",
+        _ when expired => "处理超时，已停止回贴，请检查剪贴板",
+        null => null,
+        _ when windowOnly => "未能确认原窗口的焦点，已改为仅复制",
+        _ => "无法确认原输入框，已改为仅复制"
+      };
+      if (failure != null)
+      {
+        if (!hide || result == null) Notify(failure);
+        else
+        {
+          try { _notifyTray?.Invoke(failure); }
+          catch (Exception error) { _session.Files.Log("clipboard.notice", error); }
+        }
+      }
+    }
+    if (hide) Conceal();
   }
 }

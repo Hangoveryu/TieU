@@ -12,7 +12,9 @@ public sealed class FocusCoordinator : IDisposable
   private const int AccessibilitySettleMs = 96;
   private const int PasteBudgetMs = 430;
   private const int ImageSettleMs = 110;
-  private const int ImageReaderBudgetMs = 240;
+  private const int ImageBudgetMs = 350; // Includes settling and the existing allowance for slower editors.
+  private const int ReaderBudgetMs = 500;
+  private const int ReaderPollMs = 16;
   private const int LifetimeMs = 90000;
   private readonly Dispatcher? dispatcher;
   private readonly OwnerThread owner;
@@ -152,8 +154,7 @@ public sealed class FocusCoordinator : IDisposable
   {
     var window = target.Identity;
     if (image && target.TextOnly) return PasteOutcome.Blocked;
-    long deadline = system.Now + (target.WindowOnly ? 640 : PasteBudgetMs) +
-      (image ? ImageSettleMs + ImageReaderBudgetMs : 0);
+    long deadline = system.Now + (target.WindowOnly ? 640 : PasteBudgetMs) + (image ? ImageBudgetMs : 0);
     PasteOutcome? Guard(bool requireTarget)
     {
       if (token.IsCancellationRequested || current != target) return PasteOutcome.Cancelled;
@@ -205,11 +206,11 @@ public sealed class FocusCoordinator : IDisposable
     }
 
     if (Guard(true) is PasteOutcome foreground) return foreground;
-    // A custom renderer may receive WM_ACTIVATE before it returns keyboard
-    // focus to its document. Never send a second key if the first is ignored.
-    // Image readers and the target's clipboard event handler can still be
-    // processing the new bitmap, even for a pinned or precisely identified edit.
-    if (image || (returning && target.WindowOnly))
+    // Even a precise UIA identity does not mean the editor has handled activation.
+    // Precise Chromium targets already wait between their two UIA readings.
+    bool activatingEditor = returning && window.Kind == EditorKind.Automation &&
+      (target.WindowOnly || !window.Chromium);
+    if (image || activatingEditor)
     {
       await pause(image ? ImageSettleMs : 60);
       await owner;
@@ -253,10 +254,12 @@ public sealed class FocusCoordinator : IDisposable
     // Never hold the clipboard while activating a window or sending Ctrl+V.
     // If a reader acquired it during UIA, repeat verification after waiting.
     // Nothing below this loop retries a dispatch.
-    long readerLimit = Math.Min(deadline, system.Now + ImageReaderBudgetMs);
+    long readerLimit = system.Now + ReaderBudgetMs;
+    bool confirmRelease = false;
     while (true)
     {
-      if (!image || system.ClipboardAvailable())
+      bool available = system.ClipboardAvailable();
+      if (available && !confirmRelease)
       {
         if (window.Kind == EditorKind.Automation)
         {
@@ -264,14 +267,24 @@ public sealed class FocusCoordinator : IDisposable
           await owner;
           if (failure.HasValue) return failure.Value;
         }
-        if (!image || system.ClipboardAvailable()) break;
+        if (system.ClipboardAvailable()) break;
+        available = false;
       }
-      long remainingWait = readerLimit - system.Now;
+      // After contention, require one more free sample on a later tick. Two
+      // back-to-back probes can both fall in a tiny gap between readers.
+      confirmRelease = !available;
+      long beforeWait = system.Now;
+      long remainingWait = readerLimit - beforeWait;
       if (remainingWait <= 0) return PasteOutcome.ClipboardBusy;
-      await pause((int)Math.Min(16, remainingWait));
+      await pause((int)Math.Min(ReaderPollMs, remainingWait));
       await owner;
+      // Only actual reader waits extend the deadline. A slow or stale
+      // accessibility result must not borrow unused clipboard time.
+      deadline += Math.Min(remainingWait, system.Now - beforeWait);
       if (Guard(true) is PasteOutcome changed) return changed;
       if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
+      if (system.ModifiersHeld) return PasteOutcome.ModifiersHeld;
+      if (system.Now >= readerLimit) return PasteOutcome.ClipboardBusy;
     }
     if (!system.Matches(window, true)) return PasteOutcome.TargetChanged;
     if (Guard(true) is PasteOutcome reason) return reason;

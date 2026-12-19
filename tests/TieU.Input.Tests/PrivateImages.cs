@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using TieU.Capture;
 
@@ -17,7 +18,8 @@ internal static partial class Program
     var png = File.ReadAllBytes("assets/tieu-2/icon-256.png");
     var writer = await ClipboardWriter.GetOwnerAsync();
     var system = new WindowsFocusSystem();
-    foreach (var name in new[] { "free", "immediate", "reader", "window", "held" })
+    foreach (var name in new[] { "free", "immediate", "reader", "window", "long-reader", "held",
+      "text-free", "text-immediate", "text-reader", "text-window", "text-long-reader", "text-delayed", "text-held" })
     {
       string PathFor(string step) => Path.Combine(dir, name + "." + step);
       async Task Wait(string step)
@@ -31,27 +33,54 @@ internal static partial class Program
       }
 
       if (station != VerifyStation()) return 4;
+      bool text = name.StartsWith("text-", StringComparison.Ordinal);
+      bool immediate = name is "immediate" or "text-immediate";
       var fake = new Fake
       {
         Identity = Window(EditorKind.Automation),
         Sequence = () => ClipboardWriter.CurrentSequence,
-        Available = system.ClipboardAvailable,
+        // The comparison cases model a sender that never checks reader locks.
+        Available = immediate ? () => true : system.ClipboardAvailable,
         Clock = () => system.Now
       };
-      if (name == "window")
+      if (name is "window" or "text-window")
         fake.Inspection = () => Task.FromResult<EditorEvidence?>(WindowEditor.ForWindow(WindowEditor.Match.Text));
       using var coordinator = new FocusCoordinator(fake, fake, Task.Delay);
       var target = (await coordinator.CaptureAsync(true))!;
-      fake.Front = ActiveWindow.Self;
-      uint sequence = await ClipboardWriter.WriteImageAsync(writer, png, () => true);
+      fake.Front = immediate ? ActiveWindow.Target : ActiveWindow.Self;
+      uint sequence = text
+        ? await ClipboardWriter.WriteTextAsync(writer, "贴友合成文字 · " + name, () => true)
+        : await ClipboardWriter.WriteImageAsync(writer, png, () => true);
       if (sequence == 0) return 5;
       File.WriteAllText(PathFor("ready"), "");
       await Wait("go");
+      // This reader starts after activation, when an immediate probe could still
+      // report an idle clipboard. Use a separate thread and a synchronous lock.
+      Task? delayed = null;
+      if (name == "text-delayed")
+      {
+        using var started = new ManualResetEventSlim();
+        delayed = Task.Run(() =>
+        {
+          if (station != VerifyStation()) throw new InvalidOperationException("station changed");
+          started.Set();
+          Thread.Sleep(15);
+          if (!Native.OpenClipboard(IntPtr.Zero)) throw new InvalidOperationException("reader failed");
+          try { Thread.Sleep(160); }
+          finally
+          {
+            if (!Native.CloseClipboard()) throw new InvalidOperationException("reader lost lock");
+          }
+        });
+        if (!started.Wait(2000)) throw new TimeoutException("reader did not start");
+      }
       var watch = Stopwatch.StartNew();
-      // Compare with 2.0.2's immediate path under exactly the same reader.
-      var outcome = await coordinator.TryPasteAsync(target, sequence, () => true, image: name != "immediate");
-      File.WriteAllText(PathFor("tmp"), $"{outcome} {fake.Sent} {watch.ElapsedMilliseconds}");
+      var outcome = await coordinator.TryPasteAsync(target, sequence, () => true, image: !text && !immediate);
+      string dispatch = fake.Sent == 0 ? "none" : !system.ClipboardAvailable() ? "locked" :
+        delayed is { IsCompleted: false } ? "early" : "clear";
+      File.WriteAllText(PathFor("tmp"), $"{outcome} {fake.Sent} {watch.ElapsedMilliseconds} {dispatch}");
       File.Move(PathFor("tmp"), PathFor("result"));
+      if (delayed != null) await delayed;
       await Wait("done");
     }
     return 0;
