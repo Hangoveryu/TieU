@@ -2,13 +2,13 @@
 
 **在原输入框找回刚刚复制的内容。** 贴友是 Windows 本地剪贴板管理器。按 `Alt+C` 在鼠标指针附近打开面板，键入几个字，按 `Enter` 使用选中记录。固定面板后可连续贴回同一位置。无法确认目标时会保留复制结果，避免向不确定的窗口发送按键。
 
-[下载 Windows 安装包 · 2.2.1](https://github.com/Hangoveryu/TieU/releases/download/v2.2.1/tieu-setup-2.2.1-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.2.1/tieu-portable-2.2.1-x64.zip) · [SHA-256 校验文件](https://github.com/Hangoveryu/TieU/releases/download/v2.2.1/SHA256SUMS.txt)
+[下载 Windows 安装包 · 2.3.0](https://github.com/Hangoveryu/TieU/releases/download/v2.3.0/tieu-setup-2.3.0-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.3.0/tieu-portable-2.3.0-x64.zip) · [SHA-256 校验文件](https://github.com/Hangoveryu/TieU/releases/download/v2.3.0/SHA256SUMS.txt)
 
-**2.2.1 修复剪贴板短暂被占用时的文字漏贴。** 贴友会在回贴前等待剪贴板可用，再核对原输入目标。若面板收起后提示未粘贴，请先检查输入框和剪贴板，避免重复粘贴。
+**2.3.0 可以给图片加备注、按名字找回，再右键贴到桌面。** 选中文字或链接还可以在本机生成二维码，方便手机扫码。安装包约 1.79 MiB，无需账号。
 
-[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.2.1 验证与限制](docs/2.2.1回贴时机验证.md) · [性能对照](docs/新旧性能对比.md)
+[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.3.0 验证与限制](docs/2.3.0记录工具验证.md) · [性能对照](docs/新旧性能对比.md)
 
-<img src="docs/screens/rounded-light.png" width="350" alt="浅色模式下的贴友圆角主面板"> <img src="docs/screens/rounded-dark.png" width="350" alt="深色模式下的贴友圆角主面板">
+<img src="docs/screens/2.3.0-notes.png" width="350" alt="浅色模式下的贴友圆角主面板"> <img src="docs/screens/2.3.0-dark.png" width="350" alt="深色模式下的贴友圆角主面板">
 
 [查看六款主题的浅色与深色对照](docs/2.1.0预设主题验证.md#主题对照)
 
@@ -20,6 +20,11 @@
 | 切换到 Win+V | 设置 → 常规 → 用 Win+V 唤起贴友。开启后暂停原键，关闭时恢复。退出贴友后 Win+V 回归系统，Windows 历史与同步设置不变 |
 | 找回刚才的文字 | 唤起后直接打字。用方向键选择，按 Enter 回贴，Ctrl+C 仅复制 |
 | 按来源找回 | 点记录下方的来源名筛选，再点取消。滚动后点分类栏右侧的 ↑ 回顶 |
+| 给记录起名字 | 选中后按 Ctrl+N，输入备注再按 Enter。文字、链接和图片都能按备注搜索，粘贴时不带备注 |
+| 收起置顶 | 在未筛选的「全部」列表点「置顶记录」。下次打开仍收起，搜索和分类不受影响 |
+| 临时看图或长文 | 鼠标悬停片刻即可预览，可在常规设置中关闭。右键图片选「贴到桌面」，滚轮缩放、双击关闭 |
+| 拖到其他应用 | 直接拖动普通卡片。置顶记录按住 Shift 开始拖，普通拖动仍是排序。只提供文字或图像，目标应用需支持 |
+| 让手机扫码 | 右键文字或链接选「生成二维码」，最多 512 个 UTF-8 字节。[查看示例](docs/screens/2.3.0-code.png) |
 | 打开网页 | 选中网页链接后右键「打开链接」或按 Ctrl+O。单击仍是回贴 |
 | 找回本地图片 | 在桌面或文件夹复制 PNG、JPEG、BMP 或 GIF 后，可从「图片」取回静态快照，即使原图已移走 |
 | 只记录截图和剪贴板内的图片 | 在[设置 → 隐私](docs/screens/2.1.2-privacy.png)单独关闭「记录复制的图片文件」。此项默认随图片记录开启，每次最多 10 张，跳过剪切、混合文件和网络路径 |
@@ -35,9 +40,9 @@
 
 ## 安装和迁移
 
-适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.2.1) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
+适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.3.0) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
 
-从 2.x 升级无需手动迁移。若选用了超过 5 天的保留期，回退 2.0 或 2.1 前请先创建备份，旧版本会按 5 天自动清理。
+从 2.x 升级无需手动迁移。回退前先备份，妥善保管备份并在新版移除敏感备注。2.2.1 及更早版本删除记录可能留下明文备注。若选用了超过 5 天的保留期，2.0 或 2.1 会按 5 天自动清理。
 
 无需旧记录可直接使用。若要导入 1.0.2 历史，请先退出旧版并备份整个 `%APPDATA%\history-clipboard`。两代程序使用不同安装位置。在「设置 → 数据 → 导入旧版或备份」选择 `clipboard.db`，同时保留旁边的原图目录。详见[迁移与回退](docs/用户使用手册.md#升级备份与回退)。不要同时启动两代程序。新版卸载保留本地数据。
 
@@ -52,5 +57,5 @@ pwsh -NoProfile -File scripts/verify-release.ps1
 
 静态验包需要 Python。安装器尚未进行发行者签名。详见[构建与验证](docs/构建与验证.md)、[目录结构](docs/目录结构.md)、[技术规范](docs/技术规范.md)和[技术选型](docs/技术路线评估.md)。
 
-- [需求](docs/需求规格.md) · [设计](docs/设计规范.md) · [计划](docs/执行计划.md) · [开发记录](devlog/2026-12-19.md)
+- [需求](docs/需求规格.md) · [设计](docs/设计规范.md) · [计划](docs/执行计划.md) · [开发记录](devlog/2026-12-20.md)
 - [1.0.2 历史源码](https://github.com/Hangoveryu/TieU/tree/d6cae31) · [许可证](LICENSE) · [第三方声明](installer/ThirdPartyNotices.txt)
