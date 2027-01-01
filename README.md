@@ -1,12 +1,26 @@
 # 贴友 TieU
 
-**在原输入框找回刚刚复制的内容。** 贴友是 Windows 本地剪贴板管理器。按 `Alt+C` 在鼠标指针附近打开面板，键入几个字，按 `Enter` 使用选中记录。固定面板后可连续贴回同一位置。无法确认目标时会保留复制结果，避免向不确定的窗口发送按键。
+**在电脑复制，在手机接着用。** 贴友是轻量的 Windows 剪贴板管理器。按 `Alt+C` 在鼠标旁找回文字、链接或图片，按 `Enter` 贴回原窗口。固定面板后可以连续粘贴。只用电脑时无需安装手机端或开启网络同步。
 
-[下载 Windows 安装包 · 2.3.0](https://github.com/Hangoveryu/TieU/releases/download/v2.3.0/tieu-setup-2.3.0-x64.exe) · [便携版 ZIP](https://github.com/Hangoveryu/TieU/releases/download/v2.3.0/tieu-portable-2.3.0-x64.zip) · [SHA-256 校验文件](https://github.com/Hangoveryu/TieU/releases/download/v2.3.0/SHA256SUMS.txt)
+| 设备 | [正式版下载](https://github.com/Hangoveryu/TieU/releases/tag/v2.4.0) | 怎么选 |
+|---|---|---|
+| Windows 10 / 11 x64 | [安装版 2.4.0](https://github.com/Hangoveryu/TieU/releases/download/v2.4.0/tieu-setup-2.4.0-x64.exe) · 1.82 MiB | 日常使用推荐，支持登录时启动 |
+| Windows 10 / 11 x64 | [便携版 2.4.0](https://github.com/Hangoveryu/TieU/releases/download/v2.4.0/tieu-portable-2.4.0-x64.zip) · 2.13 MiB | 完整解压到可写目录，运行 TieU.exe |
+| Android 10 及以上 | [安卓版 1.0.0](https://github.com/Hangoveryu/TieU/releases/download/v2.4.0/tieu-android-1.0.0.apk) · 781 KiB | 安装「贴友 TieU」。支持本机使用或配对一台电脑 |
 
-**2.3.0 可以给图片加备注、按名字找回，再右键贴到桌面。** 选中文字或链接还可以在本机生成二维码，方便手机扫码。安装包约 1.79 MiB，无需账号。
+[校验文件 SHA-256](https://github.com/Hangoveryu/TieU/releases/download/v2.4.0/SHA256SUMS.txt) · [五页入门 PDF](https://github.com/Hangoveryu/TieU/releases/download/v2.4.0/TieU-2.4.0-guide-zh-CN.pdf) · [完整手册](docs/用户使用手册.md)（[PDF](docs/用户使用手册.pdf)） · [手机同步](docs/局域网同步.md) · [更新说明](docs/版本更新.md) · [验证与限制](docs/同步发布验收.md)
 
-[使用手册](docs/用户使用手册.md) · [图解 PDF](docs/用户使用手册.pdf) · [更新说明](docs/版本更新.md) · [2.3.0 验证与限制](docs/2.3.0记录工具验证.md) · [性能对照](docs/新旧性能对比.md)
+Windows 安装程序和应用均未签名。安卓 APK 使用贴友独立签名，可[核对证书指纹](scripts/android-cert.sha256)。请只从本仓库的发布页下载。
+
+## 第一次把文字传到另一台设备
+
+1. 电脑和手机连到同一可信局域网。电脑打开贴友，按 `Ctrl+,`，在「同步」里点「生成配对码」。
+2. 手机打开贴友，选「扫码配对」，核对电脑地址后确认。首次建议让两端的已有历史选项保持关闭。
+3. 电脑复制普通文字，等它出现在手机贴友里，轻点这条记录，再到其他应用粘贴。反过来，手机复制后点「发送剪贴板」，在电脑按 `Alt+C` 选择收到的记录。
+
+传输只在配对设备之间进行，无需账号或云端。仅同步文字和链接，不同步图片、文件、备注或删除操作。已有历史按方向单独选择。文字正文保存在两端本地，处理敏感信息前请在两端分别暂停。
+
+**想直接粘贴？** 手动互传无需 Shizuku。可选择开启[自动更新](docs/局域网同步.md#最后复制的文字优先)。手机后台读取是实验功能，需另行启动并授权 Shizuku。系统省电、锁屏和网络中断可能延迟或停止同步，粘贴前请核对内容。
 
 <img src="docs/screens/2.3.0-notes.png" width="350" alt="浅色模式下的贴友圆角主面板"> <img src="docs/screens/2.3.0-dark.png" width="350" alt="深色模式下的贴友圆角主面板">
 
@@ -40,7 +54,7 @@
 
 ## 安装和迁移
 
-适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.3.0) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
+适用于 Windows 10 / 11 x64，依赖 .NET Framework 4.8。先从托盘退出旧版。在 [GitHub Releases](https://github.com/Hangoveryu/TieU/releases/tag/v2.4.0) 下载并运行安装程序，或将便携版 ZIP 完整解压到本地可写目录，保留 `portable.flag` 并运行 `TieU.exe`。便携版不提供登录启动。Windows 发行文件未签名，可用同页的 SHA256SUMS.txt 核对下载是否完整。
 
 从 2.x 升级无需手动迁移。回退前先备份，妥善保管备份并在新版移除敏感备注。2.2.1 及更早版本删除记录可能留下明文备注。若选用了超过 5 天的保留期，2.0 或 2.1 会按 5 天自动清理。
 
@@ -55,7 +69,7 @@ pwsh -NoProfile -File scripts/build.ps1 -Package
 pwsh -NoProfile -File scripts/verify-release.ps1
 ```
 
-静态验包需要 Python。安装器尚未进行发行者签名。详见[构建与验证](docs/构建与验证.md)、[目录结构](docs/目录结构.md)、[技术规范](docs/技术规范.md)和[技术选型](docs/技术路线评估.md)。
+[Android 构建与许可](mobile/README.md)另见手机目录。静态验包需要 Python。安装器尚未进行发行者签名。详见[构建与验证](docs/构建与验证.md)、[目录结构](docs/目录结构.md)、[技术规范](docs/技术规范.md)和[技术选型](docs/技术路线评估.md)。
 
-- [需求](docs/需求规格.md) · [设计](docs/设计规范.md) · [计划](docs/执行计划.md) · [开发记录](devlog/2026-12-20.md)
+- [需求](docs/需求规格.md) · [设计](docs/设计规范.md) · [计划](docs/执行计划.md) · [开发记录](devlog/2027-01-02.md)
 - [1.0.2 历史源码](https://github.com/Hangoveryu/TieU/tree/d6cae31) · [许可证](LICENSE) · [第三方声明](installer/ThirdPartyNotices.txt)

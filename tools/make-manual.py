@@ -63,7 +63,7 @@ def draw_page(canvas, number, chapter, total):
     canvas.addOutlineEntry(title, str(number))
     canvas.drawImage(str(ROOT / "assets/tieu-2/icon-64.png"), LEFT, HEIGHT-47, 23, 23, mask="auto")
     write(LEFT+31, 42, "贴友   TieU", 13, INK, "Strong")
-    write(WIDTH-186, 41, "使用手册     /     Windows x64", 10, MUTED)
+    write(WIDTH-186, 41, "使用手册   /   Windows 和 Android", 10, MUTED)
     rule(61)
     write(LEFT, 109, title, 26, INK, "Strong")
     write(LEFT, 137, intro.strip(), 11.2, ACCENT)
@@ -113,7 +113,7 @@ def main():
         raise ValueError("Manual and project version differ")
     result = Canvas(str(SOURCE.with_suffix(".pdf")), pagesize=A4, invariant=True, pageCompression=1)
     result.setAuthor("TieU contributors")
-    result.setTitle(header.strip("# \n"))
+    result.setTitle(header.splitlines()[0].lstrip("# "))
     for number, chapter in enumerate(chapters, 1):
         draw_page(result, number, chapter, len(chapters))
     result.save()
