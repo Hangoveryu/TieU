@@ -23,6 +23,8 @@ public sealed partial class ClipStore
         db.BackupDatabase(copy);
         if (copy.String("PRAGMA journal_mode=DELETE") != "delete")
           throw new InvalidDataException("备份文件仍依赖外部日志。");
+        // 恢复历史不应恢复配对或补发旧队列。仅修改尚未发布的副本。
+        copy.Execute("PRAGMA secure_delete=ON; DELETE FROM settings WHERE key GLOB 'sync:*'");
       }
 
       // 只记损坏的缩略图 ID，不在内存累计图片。修复工作只允许写入未发布的临时副本。
@@ -53,7 +55,8 @@ public sealed partial class ClipStore
     foreach (string table in new[] { "clips", "image_data", "settings" })
     {
       string count = "SELECT count(*) FROM " + table;
-      if (check.Number(count) != db.Number(count))
+      string local = table == "settings" ? count + " WHERE key NOT GLOB 'sync:*'" : count;
+      if (check.Number(count) != db.Number(local))
         throw new InvalidDataException("备份记录数量不匹配。");
     }
     foreach (var _ in ReadCurrent(check, null, damaged)) { }

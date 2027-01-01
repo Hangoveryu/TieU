@@ -22,6 +22,7 @@ import win32con
 import win32event
 import win32gui
 import win32process
+from xml.etree import ElementTree
 
 import desktop
 import station
@@ -68,7 +69,7 @@ def snapshot():
         require(entry.resolve() == entry and not entry.is_symlink(), "Unexpected dependency link")
         files[entry.name] = entry.read_bytes()
     for literal in ("portable.flag", "history.sqlite3", "--autostart", MUTEX):
-        require(literal.encode("utf-16le") in files["TieU.exe"], "Missing 2.0 entry point marker")
+        require(literal.encode("utf-16le") in files["TieU.exe"], "Missing desktop entry point marker")
     require(manifest(files)["sqlite3.dll"] == SQLITE, "Unverified native SQLite")
     return files
 
@@ -145,10 +146,12 @@ def exercise(folder, mode):
         manifest(files) == json.loads(os.environ["TIEU_NEXT_MANIFEST"]), "Unexpected program bytes"
     )
     exe = folder / "TieU.exe"
-    require(
-        win32api.GetFileVersionInfo(str(exe), "\\")["FileVersionMS"] == 2 << 16,
-        "This benchmark requires TieU 2.0",
-    )
+    declared = ElementTree.parse(station.root / "Directory.Build.props").findtext("./PropertyGroup/Version")
+    require(re.fullmatch(r"2\.\d+\.\d+", declared or ""), "Expected a TieU 2.x version")
+    major, minor, patch = map(int, declared.split("."))
+    actual = win32api.GetFileVersionInfo(str(exe), "\\")
+    require(actual["FileVersionMS"] == (major << 16 | minor) and actual["FileVersionLS"] == patch << 16,
+            "Desktop executable does not match Directory.Build.props")
     data = folder / "Data"
     db = data / "history.sqlite3"
     require(not data.exists(), "Only blank profiles are accepted")
@@ -159,7 +162,7 @@ def exercise(folder, mode):
         env[key] = str(temp)
     require(
         named_objects_present(data) == (False, False),
-        "An existing 2.0 instance would receive the activation",
+        "An existing TieU instance would receive the activation",
     )
     quiet = mode == "autostart"
     with marker.open("rb"):
@@ -339,7 +342,7 @@ def measure(option):
     LAB.mkdir(exist_ok=True, parents=True)
     files = snapshot()
     report = {
-        "product": "TieU 2.0 Release x64 portable",
+        "product": "TieU Release x64 portable",
         "startedAt": datetime.now(timezone.utc).isoformat(),
         "sha256": manifest(files),
         "samples": [],

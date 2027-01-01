@@ -205,6 +205,7 @@ internal static partial class Program
       "{\"password\": \"lab-value\"}", "{ 'api_key' : 'demo' }", "\"accessToken\":\"demo\"",
       "Authorization:Bearer test.value_00000", "Authorization: Basic dGVzdDpteS1kZW1v",
       "X-API-KEY: sample", "Authorization:Bearer demo", "token_type=Bearer&access_token=sample",
+      "token: sample", "https://example.invalid/path?token=sample",
       "API_TOKEN = demo", "otp =\n4210", "登录代码 493001", "安全码： 123 456",
       "password = example", "-----BEGIN RSA PRIVATE KEY-----\n...", "ghp_00000000000000000000" })
       Check(policy.IsSensitive(text), "protected sample");
@@ -213,6 +214,16 @@ internal static partial class Program
       "Content-Type: text/plain", "代码：\n123456", "图书编号 123 456", "SOME_NORMAL_VALUE = example" })
       Check(!policy.IsSensitive(text), "normal sample");
     Check(!new CapturePolicy(protectSecrets: false).IsSensitive("123456"), "opt out heuristics");
+    foreach (var text in new[] { " 1234\n", "１２３４５６７８", "登录验证码：\r\n123456 请勿转发", "OTP 123-456",
+      "123456 是你的验证码", "123456 is your verification code", "123-456", "123 456" })
+      Check(!CapturePolicy.MatchesKind(text, false) && CapturePolicy.MatchesKind(text, true),
+        "only explicitly marked incoming codes may pass");
+    foreach (var text in new[] { "验证码 123456\n密码：示例", "OTP 123456 + API_key:sample",
+      "验证码：123456 tieu://pair/1/demo", "密码=示例\n验证码 123456", "one-time password: 654321",
+      "授权码 OTP 123456\nAuthorization: Bearer sample", "验证码 3456\n-----BEGIN EC PRIVATE KEY-----" })
+      Check(!CapturePolicy.MatchesKind(text, false) && !CapturePolicy.MatchesKind(text, true),
+        "a code must not make other credentials shareable");
+    Check(!CapturePolicy.MatchesKind("ordinary text", true), "code flag is not blanket permission");
     const string original = "  \r\n中文\t😊  ";
     Check(ClipboardMonitor.ReadText(Encoding.Unicode.GetBytes(original + "\0padding")) == original, "unicode bounds");
     Check(ClipboardMonitor.ReadText(new byte[] { 0 }) == null, "no terminator");
@@ -314,6 +325,7 @@ internal static partial class Program
     await Step("secret");
     await Step("private");
     await Step("history");
+    await Step("cloud");
     await Step("ignore");
     await Step("private_image");
     await Task.Delay(150);

@@ -4,6 +4,12 @@ node_modules/
 # 运行时数据
 data/
 *.db
+sync-week.json
+sync-week.json.pending
+sync-week
+sync-week.bak
+sync-week.new
+!tools/sync-week/
 
 # 构建产物
 dist/
@@ -36,6 +42,16 @@ CLAUDE.md
 
 # 本地工具链、隔离测试和本机产物
 /.tools/
+/tools/android-probe/
+/mobile/.gradle/
+/mobile/**/build/
+/mobile/local.properties
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.dpapi
+*.apk
 /tmp/
 **/bin/
 **/obj/

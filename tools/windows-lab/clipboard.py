@@ -136,10 +136,10 @@ def run_private():
             put(" \t原文 😊\r\n ")
         elif name == "secret":
             put("验证码 3421")
-        elif name in ["private", "history", "ignore"]:
+        elif name in ["private", "history", "cloud", "ignore"]:
             put(
                 "opted-out",
-                {"private": excluded, "history": history, "ignore": ignored}[name],
+                {"private": excluded, "history": history, "cloud": cloud, "ignore": ignored}[name],
             )
         elif name == "private_image":
             put(fmt=excluded, img=png)

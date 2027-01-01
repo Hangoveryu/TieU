@@ -7,7 +7,7 @@ namespace TieU.Capture;
 internal static class ClipboardNative
 {
   internal const int UpdateMessage = 0x031D;
-  internal const uint UnicodeText = 13, Dib = 8, DibV5 = 17, Files = 15;
+  internal const uint AnsiText = 1, OemText = 7, UnicodeText = 13, Locale = 16, Dib = 8, DibV5 = 17, Files = 15;
   internal static readonly uint Png = Format("PNG");
   internal static readonly uint PreferredDropEffect = Format("Preferred DropEffect");
   internal static readonly uint Ignore = Format("Clipboard Viewer Ignore");
@@ -15,7 +15,7 @@ internal static class ClipboardNative
   internal static readonly uint History = Format("CanIncludeInClipboardHistory");
   internal static readonly uint Cloud = Format("CanUploadToCloudClipboard");
 
-  private static uint Format(string name)
+  internal static uint Format(string name)
   {
     uint id = RegisterClipboardFormat(name);
     if (id == 0) throw new InvalidOperationException("系统暂时不能注册剪贴板格式");
@@ -50,6 +50,7 @@ internal static class ClipboardNative
   [DllImport("user32.dll")] internal static extern IntPtr GetClipboardOwner();
   [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] internal static extern uint GetClipboardSequenceNumber();
+  [DllImport("user32.dll", SetLastError = true)] internal static extern uint EnumClipboardFormats(uint format);
   [DllImport("user32.dll")] internal static extern bool IsClipboardFormatAvailable(uint format);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormat(string name);
   [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);

@@ -113,15 +113,15 @@ internal static partial class Program
     CheckTiles();
     Check(settings.PinePreset.Focus(), "keyboard focus on compact preset");
     foreach (var routed in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
-      settings.PinePreset.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel),
-        Environment.TickCount, Key.Space) { RoutedEvent = routed });
+      WithModifiers(ModifierKeys.None, new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel),
+        Environment.TickCount, Key.Space) { RoutedEvent = routed }, settings.PinePreset);
     Check((await session.Data.Run(Preferences.Read)).ThemePreset == "pine", "Space selects focused preset");
     foreach (var (key, target) in new[] { (Key.Up, settings.SkyPreset), (Key.Right, settings.InkPreset),
       (Key.Down, settings.PolarPreset), (Key.Left, settings.PinePreset) })
     {
       var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel),
         Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-      ((UIElement)Keyboard.FocusedElement).RaiseEvent(input);
+      WithModifiers(ModifierKeys.None, input, (UIElement)Keyboard.FocusedElement);
       Check(input.Handled && target.IsKeyboardFocused && target.IsChecked == true &&
         prefs.ThemePreset == (string)target.Tag, "rapid preset navigation " + key);
     }

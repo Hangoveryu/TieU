@@ -77,27 +77,6 @@ function Assert-PayloadFile([string]$Path, [string]$Name) {
   }
 }
 
-function New-PortableZip([string]$Path, [string]$Folder, [string[]]$Names) {
-  $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
-  try {
-    foreach ($name in ($Names + @('portable.flag'))) {
-      $entry = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::Optimal)
-      $entry.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
-      $stream = $entry.Open()
-      try {
-        if ($name -ne 'portable.flag') {
-          $inputFile = [IO.File]::OpenRead((Join-Path $Folder $name))
-          try { $inputFile.CopyTo($stream) } finally { $inputFile.Dispose() }
-        }
-      } finally {
-        $stream.Dispose()
-      }
-    }
-  } finally {
-    $zip.Dispose()
-  }
-}
-
 function Publish-Artifacts([string]$Folder, [string]$Target, [string[]]$Names) {
   Initialize-PackageDirectory $Target
   $changes = [Collections.Generic.Stack[object]]::new()

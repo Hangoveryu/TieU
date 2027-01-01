@@ -4,6 +4,7 @@
 param(
   [switch]$Lab,
   [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$Sha256,
+  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PreviousSha256,
   [switch]$InspectOnly
 )
 
@@ -20,6 +21,7 @@ $publish = Join-Path $project 'out\publish'
 $release = Join-Path $scratch 'lab-release'
 $setupName = "tieu-setup-$version-x64.exe"
 $setup = Join-Path $release $setupName
+$previousSetup = Join-Path $release 'tieu-setup-2.3.0-x64.exe'
 $labTitle = '贴友 2 · 隔离验证'
 $scope = Join-Path $scratch 'isolated'
 $apps = Join-Path $scope 'Apps'
@@ -104,6 +106,16 @@ function Assert-LabPackage {
   }
   foreach ($name in $required) { Assert-Lab ($name -cin $files.Name) "缺少 $name" }
   Invoke-StaticCheck package TieU
+  if ($PreviousSha256) { Assert-PreviousLab }
+}
+
+function Assert-PreviousLab {
+  Assert-Lab ((Get-Digest $previousSetup) -eq $PreviousSha256) '旧版 Lab 安装包和指定摘要不同'
+  $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($previousSetup)
+  Assert-Lab ($info.ProductName -ceq $labTitle -and $info.FileDescription -ceq "$labTitle 安装程序" -and
+    $info.ProductVersion -ceq '2.3.0') '不是预期的旧版 Lab 安装包'
+  & $python -I -B -X utf8 $inspector previous $PreviousSha256 TieU
+  Assert-Lab ($LASTEXITCODE -eq 0) '旧版隔离标记、目录或归档内容不符'
 }
 
 function Assert-LabOwner {
@@ -221,12 +233,17 @@ function Assert-Installed([string]$Target, [int]$Preserve, [bool]$Both = $true) 
   Invoke-StaticCheck uninstall $profile
 }
 
-function Invoke-LabStep([string]$Case, [int]$Expected, [string]$Destination = '', [switch]$Uninstall) {
+function Invoke-LabStep([string]$Case, [int]$Expected, [string]$Destination = '', [switch]$Uninstall, [switch]$Previous) {
   Assert-LabOwner
   Assert-DirectoryChain $temporary
   Assert-DirectoryChain $apps
   $arguments = '/S'
   $path = $setup
+  if ($Previous) {
+    Assert-Lab ($PreviousSha256 -and -not $Uninstall -and -not $Destination) '旧包只允许静默安装到隔离默认目录'
+    Assert-PreviousLab
+    $path = $previousSetup
+  }
   if ($Destination) {
     Assert-Lab ($Destination.StartsWith("$scope\", [StringComparison]::Ordinal) -and
       [IO.Path]::GetFullPath($Destination) -ceq $Destination -and $Destination -notmatch '["\r\n]') '隔离目标越界'
@@ -381,6 +398,33 @@ function Test-DefaultInstall {
   foreach ($path in @($default,$desktop,$menu)) { Assert-Lab (-not (Test-PlainEntry $path)) '遗留自有文件' }
 }
 
+function Test-PreviousUpgrade {
+  # 使用留存的隔离旧包，旧包内容不依赖当前 out/publish 的文件摘要。
+  Assert-Lab (Test-PlainEntry $previousSetup) '无法锁定旧版安装包'
+  $held = [IO.File]::Open($previousSetup, 'Open', 'Read', 'Read')
+  try { Invoke-LabStep '原始 2.3.0 隔离包安装' 0 -Previous }
+  finally { $held.Dispose() }
+  Assert-DirectoryChain $default
+  & $python -I -B -X utf8 $inspector previous-installed $PreviousSha256 TieU
+  Assert-Lab ($LASTEXITCODE -eq 0) '安装后的旧版文件与隔离归档不符'
+  Assert-Lab ((Read-LabValue $registration DisplayVersion) -ceq '2.3.0') '旧版本登记不符'
+  Assert-Startup
+  $command = '"' + (Join-Path $default 'TieU.exe') + '" --autostart'
+  Set-LabValue $runKey TieU $command
+  $before = Get-InstallState $default
+  New-LabText $failFlag $runId
+  try { Invoke-LabStep '原始旧版升级登记后强制回滚' 26 $default }
+  finally { Remove-LabText $failFlag $runId }
+  Assert-Lab ((Get-InstallState $default) -ceq $before) '回滚后旧版程序、快捷方式或登记发生变化'
+  Invoke-LabStep "原始 2.3.0 升级到 $version" 0 $default
+  Assert-Installed $default 0
+  Assert-Startup $command
+  Invoke-LabStep '原始旧版升级后卸载' 0 $default -Uninstall
+  Assert-NoRegistration
+  Assert-Startup
+  foreach ($path in @($default,$desktop,$menu)) { Assert-Lab (-not (Test-PlainEntry $path)) '升级后遗留自有文件' }
+}
+
 function Test-ExistingDirectory {
   Assert-Lab (-not (Test-PlainEntry $custom)) '用户目录模拟前已存在'
   [void][IO.Directory]::CreateDirectory($custom)
@@ -505,6 +549,7 @@ try {
       Set-LabValue $runKey Other $runId
       Test-ProtectedTargets
       Test-DefaultInstall
+      if ($PreviousSha256) { Test-PreviousUpgrade }
       Test-ExistingDirectory
       $completed = $true
     } finally {
@@ -521,6 +566,7 @@ try {
       observedEmptyTemps = $script:observedEmptyTemps; observedSelfCopies = $script:observedSelfCopies
       steps = $script:steps; checks = $script:checks; isolatedFilesAndRegistryReleased = $true
     }
+    if ($PreviousSha256) { $summary['previousSHA256'] = $PreviousSha256.ToLowerInvariant() }
     [IO.File]::WriteAllText((Join-Path $work 'summary.json'), ($summary | ConvertTo-Json))
     $summary | ConvertTo-Json
   } finally { $packageLock.Dispose() }

@@ -29,13 +29,19 @@ public sealed partial class ClipStore : IDisposable
   public ClipItem RecordImage(ImagePayload image, string source, long createdAt)
     => Record(ClipData.Image(image, source, createdAt));
 
-  ClipItem Record(ClipItem item)
+  ClipItem Record(ClipItem item, bool publish = false)
   {
     byte[] hash = ClipData.Digest(item);
     using var tx = db.BeginTransaction();
     using var writer = new ClipWriter(db);
     if (!writer.Save(item, hash, false))
       item.Note = ReadNote(db.Value("SELECT " + NoteSql + " FROM clips WHERE id=@id", ("id", item.Id)));
+    if (publish && CanSend(item) && SyncActive)
+    {
+      long sequence = checked(SyncCounter(Outgoing) + 1);
+      Enqueue(item.Id, sequence);
+      SaveSequence(sequence);
+    }
     tx.Commit();
     item.Png = null;
     item.Thumbnail = null;
@@ -175,7 +181,8 @@ public sealed partial class ClipStore : IDisposable
   {
     ClipData.Validate(key, 128);
     ClipData.Validate(value, 4096, true);
-    if (key.StartsWith("note:", StringComparison.Ordinal) || !ValidSetting(key, value))
+    if (key.StartsWith("note:", StringComparison.Ordinal) || key.StartsWith("sync:", StringComparison.Ordinal)
+      || !ValidSetting(key, value))
       throw new ArgumentException("设置值不受支持。", nameof(value));
     db.Execute("INSERT INTO settings(key,value) VALUES(@key,@value) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       ("key", key), ("value", value));

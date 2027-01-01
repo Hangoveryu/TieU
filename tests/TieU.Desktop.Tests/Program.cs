@@ -46,7 +46,9 @@ internal static partial class Program
       return 2;
     }
     Folder = Path.Combine(Environment.CurrentDirectory, "out", "lab", name.ToString());
-    using var log = new StreamWriter(new FileStream(Folder + ".log", FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+    bool resumeCompanion = args.Length == 1 && args[0] == "--resume-companion";
+    string suffix = resumeCompanion ? "-resume-" + Guid.NewGuid().ToString("N") : "";
+    using var log = new StreamWriter(new FileStream(Folder + suffix + ".log", FileMode.CreateNew, FileAccess.Write, FileShare.Read))
       { AutoFlush = true };
     Log = log;
     Log.WriteLine(Folder);
@@ -58,7 +60,11 @@ internal static partial class Program
       if (args.Length == 2 && args[0] == "--scale" && int.TryParse(args[1], out int count) &&
           count is 100 or 1000 or 10000 or 100000)
         return RunScale(count);
-      if (args.Length != 0) return 2;
+      bool syncCheck = args.Length == 1 && args[0] == "--sync-check";
+      bool idleCheck = args.Length == 1 && args[0] == "--idle-check";
+      bool companion = resumeCompanion || (args.Length == 1 && args[0] == "--companion");
+      bool phoneTrial = args.Length == 1 && args[0] == "--device-trial";
+      if (args.Length != 0 && !syncCheck && !idleCheck && !companion && !phoneTrial) return 2;
       var app = CreateApplication();
       app.DispatcherUnhandledException += (_, e) =>
       {
@@ -70,7 +76,11 @@ internal static partial class Program
       {
         try
         {
-          await Run();
+          if (syncCheck) await RunLanChecks();
+          else if (idleCheck) await RunIdleCheck();
+          else if (phoneTrial) await DeviceTrial();
+          else if (companion) await RunCompanion(resumeCompanion);
+          else await Run();
           Log.WriteLine("PASS " + _checks);
           code = 0;
         }
@@ -118,8 +128,8 @@ internal static partial class Program
   {
     var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel), Environment.TickCount, key)
       { RoutedEvent = up ? Keyboard.PreviewKeyUpEvent : Keyboard.PreviewKeyDownEvent };
-    panel.RaiseEvent(input);
-    Check(input.Handled, "key " + key);
+    var modifiers = !up && (key is Key.LeftAlt or Key.RightAlt) ? ModifierKeys.Alt : ModifierKeys.None;
+    Check(WithModifiers(modifiers, input, panel), $"key {key}, up={up}, hints={panel.AltHints}");
   }
 
   private static async Task Snap(MainWindow panel, string label, double scale = 1)

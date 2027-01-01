@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Security" />
     <Reference Include="System.Windows.Forms" />
     <ProjectReference Include="../TieU.Input/TieU.Input.csproj" />
     <ProjectReference Include="../TieU.Capture/TieU.Capture.csproj" />

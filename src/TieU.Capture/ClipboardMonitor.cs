@@ -19,15 +19,17 @@ public sealed class CapturedItem
   public ClipImage? Image { get; }
   public string Source { get; }
   public long CreatedAt { get; }
+  internal uint Sequence { get; }
   internal CapturePolicy Policy { get; }
 
-  internal CapturedItem(string? text, ClipImage? image, string source, long timestamp, CapturePolicy policy)
+  internal CapturedItem(string? text, ClipImage? image, string source, long timestamp, CapturePolicy policy, uint sequence)
   {
     Text = text;
     Image = image;
     Source = source;
     CreatedAt = timestamp;
     Policy = policy;
+    Sequence = sequence;
   }
 }
 
@@ -54,6 +56,10 @@ public sealed class ClipboardMonitor : IDisposable
   private DispatcherTimer? _retry;
   private bool _posted;
   private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+  /// <summary>Sequence and UTC milliseconds before filtering, including our own writes.
+  /// Runs on the listener thread. Subscribers must not wait for the UI or storage.</summary>
+  public event Action<uint, long>? ClipboardChanged;
 
   public ClipboardMonitor(CapturePolicy policy, Func<CapturedItem, Task> onItem, Action<CaptureIssue> onIssue)
   {
@@ -140,9 +146,11 @@ public sealed class ClipboardMonitor : IDisposable
         if (_stopped || sequence == _seen) return;
         _retry?.Stop();
         _seen = sequence;
+        long timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ClipboardChanged?.Invoke(sequence, timestamp);
         var policy = _policy;
         if (!policy.Paused && sequence != _policyBarrier)
-          Read(sequence, policy, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 0);
+          Read(sequence, policy, timestamp, 0);
       }));
     }
     return IntPtr.Zero;
@@ -171,6 +179,9 @@ public sealed class ClipboardMonitor : IDisposable
       // Keep UI callbacks, Unicode validation, secret detection and decoding outside the lock.
       try { packet = ReadOpen(version, policy, timestamp, checkedOwner, out verifyImage); }
       finally { CloseClipboard(); }
+      // Delayed rendering can advance the sequence without a new copy.
+      // Keep its original event time and never call subscribers under the lock.
+      if (!_stopped && _seen != version) ClipboardChanged?.Invoke(_seen, timestamp);
       if (packet == null || _stopped || policy != _policy) return;
       if (verifyImage.HasValue)
       {
@@ -244,7 +255,7 @@ public sealed class ClipboardMonitor : IDisposable
     if (_stopped || policy != _policy || owner != GetClipboardOwner() || IgnoreByFormat(hasImage)) return null;
     _seen = GetClipboardSequenceNumber();
     if (payload == null || payload.Length == 0) return null;
-    return new Packet(payload, format, policy, source, timestamp);
+    return new Packet(payload, format, policy, source, timestamp, _seen);
   }
 
   private sealed class QueueFullException : Exception { }
@@ -255,19 +266,22 @@ public sealed class ClipboardMonitor : IDisposable
     // A disabled or ineligible file copy must never fall back to its text representation.
     bool files = IsClipboardFormatAvailable(Files);
     if (files && !hasImage) return true;
-    // An opt-out or malformed opt-in takes precedence over all other formats.
-    if (IsClipboardFormatAvailable(History))
-    {
-      var block = ReadBlock(History, 64);
-      if (block == null || block.Length < 4 || BitConverter.ToUInt32(block, 0) != 1) return true;
-    }
+    // Treat an opt-out as private even for a future explicit history transfer.
+    if (OptsOut(History) || OptsOut(Cloud)) return true;
     if (!files || !IsClipboardFormatAvailable(PreferredDropEffect)) return false;
     var effect = ReadBlock(PreferredDropEffect, 64);
     const uint copy = 1, move = 2;
     return effect == null || effect.Length < 4 || (BitConverter.ToUInt32(effect, 0) & (copy | move)) != copy;
   }
 
-  private static byte[]? ReadBlock(uint format, int limit, int available = int.MaxValue)
+  internal static bool OptsOut(uint format)
+  {
+    if (!IsClipboardFormatAvailable(format)) return false;
+    var block = ReadBlock(format, 64);
+    return block == null || block.Length < 4 || BitConverter.ToUInt32(block, 0) != 1;
+  }
+
+  internal static byte[]? ReadBlock(uint format, int limit, int available = int.MaxValue)
   {
     var memory = GetClipboardData(format);
     if (memory == IntPtr.Zero) return null;
@@ -349,7 +363,8 @@ public sealed class ClipboardMonitor : IDisposable
     if (_stopped || packet.Policy != _policy) return;
     try
     {
-      _onItem(new CapturedItem(text, image, packet.Source, packet.Timestamp, packet.Policy)).GetAwaiter().GetResult();
+      _onItem(new CapturedItem(text, image, packet.Source, packet.Timestamp, packet.Policy, packet.Sequence))
+        .GetAwaiter().GetResult();
     }
     catch (Exception) { Report(CaptureIssue.SaveFailed); }
   }
@@ -372,10 +387,11 @@ public sealed class ClipboardMonitor : IDisposable
       dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
   }
 
-  private sealed class Packet(byte[] payload, uint format, CapturePolicy policy, string source, long timestamp)
+  private sealed class Packet(byte[] payload, uint format, CapturePolicy policy, string source, long timestamp, uint sequence)
   {
     public readonly byte[] Payload = payload;
     public readonly uint Format = format;
+    public readonly uint Sequence = sequence;
     public readonly CapturePolicy Policy = policy;
     public readonly string Source = source;
     public readonly long Timestamp = timestamp;

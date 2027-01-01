@@ -72,6 +72,8 @@ internal static class Database
         || db.Number("PRAGMA secure_delete") != 1 || db.Number("PRAGMA auto_vacuum") != 2)
         throw new InvalidDataException("数据库可靠性设置不可用。");
       ClipStore.PrepareNotes(db);
+      if (db.Value("SELECT 1 FROM settings WHERE key='sync:out'") != null)
+        ClipStore.PrepareSync(db);
       return db;
     }
     catch

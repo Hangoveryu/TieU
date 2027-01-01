@@ -14,10 +14,15 @@ public sealed class CapturePolicy
     "Bitwarden", "Dashlane", "Enpass", "NordPass", "Proton Pass", "RoboForm", "KeeperPasswordManager"
   };
 
+  private const string CodeLabel =
+    @"(?:验证码|动态码|一次性密码|校验码|安全码|登录代码|verification code|one[ -]time (?:code|password)|\botp\b)";
+  private const string CodeDigits = @"(?:\d{4,9}|\d{3}[ -]\d{3})";
+  private static readonly Regex Verification = new(
+    CodeLabel + @"[\s\S]{0,24}?" + CodeDigits + @"|(?<!\d)" + CodeDigits + @"(?!\d)[\s\S]{0,24}?" + CodeLabel,
+    RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(40));
+
   private static readonly Regex Secret = new(
-    @"(?:验证码|动态码|一次性密码|校验码|安全码|登录代码|verification code|one[ -]time (?:code|password)|\botp\b)" +
-    @"[\s\S]{0,24}?(?:\d{4,9}|\d{3}[ -]\d{3})" +
-    @"|(?:password|passwd|密码|口令|(?:access|refresh|api)[_ -]?token|(?:api|private)[_ -]?key|secret)" +
+    @"(?:password|passwd|密码|口令|(?:access|refresh|api)[_ -]?token|\btoken|(?:api|private)[_ -]?key|secret)" +
     @"[""']?\s*[:=：]\s*\S+" +
     @"|(?:proxy-)?authorization[""']?\s*[:=：]\s*[""']?(?:bearer|basic)\s+\S+" +
     @"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:^|\s)(?:gh[pousr]_|github_pat_|sk-(?:proj-)?|AKIA)[A-Za-z0-9_\-]{16,}" +
@@ -76,6 +81,7 @@ public sealed class CapturePolicy
 
   internal bool IsSensitive(string text)
   {
+    if (text.IndexOf("tieu://pair/", StringComparison.OrdinalIgnoreCase) >= 0) return true;
     if (!ProtectSecrets) return false;
     if (text.Length <= 64)
     {
@@ -86,7 +92,23 @@ public sealed class CapturePolicy
     // would block ordinary articles containing a password example and delay the reader.
     if (text.Length > 4096)
       return text.IndexOf("PRIVATE KEY-----", StringComparison.Ordinal) >= 0;
-    try { return Secret.IsMatch(text); }
-    catch (RegexMatchTimeoutException) { return true; }
+    return !MatchesKind(text, verificationCode: false, includeShortNumbers: false);
+  }
+
+  // The phone's opt-in applies only to a marked code, never to other credentials
+  // in the same text. Local capture keeps its own narrower rule for pure numbers.
+  internal static bool MatchesKind(string text, bool verificationCode, bool includeShortNumbers = true)
+  {
+    if (text.IndexOf("tieu://pair/", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+    try
+    {
+      if (Secret.IsMatch(text)) return false;
+      string trimmed = text.Trim();
+      bool code = includeShortNumbers && trimmed.Length is >= 4 and <= 8 && trimmed.All(char.IsDigit);
+      if (!code && trimmed.Length == 7 && trimmed[3] is ' ' or '-')
+        code = trimmed.Take(3).All(char.IsDigit) && trimmed.Skip(4).All(char.IsDigit);
+      return verificationCode == (code || Verification.IsMatch(text));
+    }
+    catch (RegexMatchTimeoutException) { return false; }
   }
 }

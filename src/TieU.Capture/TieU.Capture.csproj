@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TieU.Capture.Tests" />
+    <InternalsVisibleTo Include="TieU" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
 # 供 Release 暂存和两个打包目标共用的白名单。不要自动枚举 bin 作为交付物。
-$version = '2.3.0'
+$version = '2.4.0'
 if (([xml](Get-Content 'Directory.Build.props' -Raw)).Project.PropertyGroup.Version -ne $version) {
   throw '安装器版本和项目版本不符'
 }
@@ -18,6 +18,27 @@ function Get-PayloadSource([string]$Root, [string]$Name) {
     'ThirdPartyNotices.txt' { Join-Path $Root 'installer\ThirdPartyNotices.txt' }
     '快速上手.txt' { Join-Path $Root 'installer\快速上手.txt' }
     default { Join-Path $Root "src\TieU.Desktop\bin\Release\net48\$Name" }
+  }
+}
+
+function New-PortableZip([string]$Path, [string]$Folder, [string[]]$Names) {
+  $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+  try {
+    foreach ($name in ($Names + @('portable.flag'))) {
+      $entry = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::Optimal)
+      $entry.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+      $stream = $entry.Open()
+      try {
+        if ($name -ne 'portable.flag') {
+          $inputFile = [IO.File]::OpenRead((Join-Path $Folder $name))
+          try { $inputFile.CopyTo($stream) } finally { $inputFile.Dispose() }
+        }
+      } finally {
+        $stream.Dispose()
+      }
+    }
+  } finally {
+    $zip.Dispose()
   }
 }
 

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using TieU.Capture;
 using TieU.Desktop.Services;
 
 namespace TieU.Desktop;
@@ -32,6 +33,7 @@ internal static class Program
     try
     {
       SetDefaultDllDirectories(0x800 | 0x200 | 0x400);
+      uint? startupSequence = quiet ? ClipboardWriter.CurrentSequence : null;
       SetCurrentProcessExplicitAppUserModelID("TieU.Desktop.2");
       var location = AppFiles.Locate();
       string signalName = SignalName(location.Path);
@@ -70,7 +72,7 @@ internal static class Program
         files.PrepareRuntime();
         using var data = new StoreQueue(files.Database);
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        return app.RunDesktop(files, quiet, signal, data);
+        return app.RunDesktop(files, quiet, signal, data, startupSequence);
       }
       finally { mutex.ReleaseMutex(); }
     }

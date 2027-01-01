@@ -1,5 +1,53 @@
 # Windows 隔离采集基准
 
+## 正式身份测试
+
+`phone.py --isolated-avd --release` 选择正式的 Android 应用身份。先在专用模拟器安装经验证的正式 APK。配合 `--authorized` 时，确保只在该模拟器运行非 Root Shizuku 服务。模拟器内每轮重新准备空白数据，禁用主机剪贴板共享，预先授予通知权限。不要混用 `--upgrade` 或 `--wake-trace`。内部身份和正式身份没有数据共享。`--desktop-only` 仍使用独立窗口站即可。
+
+## 快速解锁对照
+
+只在下方的独立模拟器中使用。先检查两端测试时钟、宿主剪贴板共享已关、通知可用、Shizuku 正常。普通包用 `--wake-series`，加 `--wake-rounds 2` 或 `3` 重复十轮交替样本。加 `--wake-settled` 在末尾另测五次等 4.5 秒再亮屏，两类数据分开计数。每轮首贴都不等收件。间隔较长也须靠时间线核实亮屏前是否已入库。
+
+要分段计时，用 `python -B -X utf8 tools/windows-lab/wake_trace.py --gradle <Gradle路径>` 生成 `out/android-lab/wake-lab.apk`。只在临时源码副本增加固定阶段和开机以来的毫秒计时，标记版本后缀为 `-wake-lab`，不会写入常规打包目录。仅在确认过名称的空白 TieUClipboardLab 上安装此包。计时包不得分发、用于用户设备或用于升级测试。
+
+```powershell
+python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --wake-series --wake-settled --wake-trace
+```
+
+打开计时后先核实息屏。用同一条设备 shell 命令内的开机时钟夹住按键命令，完成首次粘贴后再读测试标签。以请求亮屏为零点，负数表示亮屏请求之前。时钟分辨率 10 毫秒。区间只界定按键注入，无法给出实际读取剪贴板的精确时刻。若写入与区间重叠，不能仅凭计时判断先后。错误只输出类别，首次测试的上一条内容未知。普通包回归去掉 `--wake-trace`，保留原速度。
+
+普通包可先做 `--unlock --unlock-restart --upgrade`，再于同一命令追加 `--wake-series --wake-settled`。前半段验证覆盖升级、锁屏跨页、读取进程恢复、末条优先和离线历史保护，明确等待服务恢复，不计为快速解锁。后半段使用新编号，仍在首次恢复焦点时立即注入粘贴。
+
+## 跨端隔离测试
+
+先构建 Release 桌面测试工程。以下脚本使用独立窗口站。不得用真实设备、个人资料库或真实剪贴板代替测试环境。
+
+持续收发和开机接续各使用一份空白普通 APK，模拟器为隔离的 TieUClipboardLab，调试端口 5586，禁用与宿主共享剪贴板。先按[构建说明](../../docs/构建与验证.md)准备工具链、离线依赖和专用模拟器的 Shizuku。涉及构建的命令可追加 `--gradle` 和本机 Gradle 路径。以下命令分开执行。
+
+```powershell
+python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --startup --startup-asleep --cold-desktop --upgrade
+python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --wake-series
+python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --sustained 100
+python -B -X utf8 tools/windows-lab/phone_store.py
+python -B -X utf8 tools/windows-lab/phone_formats.py
+```
+
+- 进程恢复。首条命令用空白 0.1.10 普通预览包开始，升级至待测包。若从空白待测版本开始则去掉 `--upgrade`。加 `--cold-desktop` 时，每次先等测试宿主彻底退出，再在系统设置搜索框复制合成样本。启动新进程，不显示面板，沿用原配对和库。先查失效末条，随后三个不同网址分别多等待 32、34、36 秒，在每次启动发起约 5 秒时固定粘贴一次，再核对收件进度。超过 5.5 秒视为调度超时。未传此开关时只重建监听，等到收到结果才首贴，不能混用两种计时。两者均不会启动用户的贴友或替用户重启系统。
+- 单独的 `--wake-series` 用空白待测包。手机息屏后电脑生成不同文字，交替选择立即唤醒和复制后等待一秒再唤醒。拿到搜索框焦点就粘贴一次，不在解锁后额外等待。若首次错过，只在报告初次结果后另测延迟到达，不修改该轮失败。两项分开计数。
+- 持续收发。每向相隔 10 秒，两向错开 5 秒。用 `--sustained 2` 可先试跑。Windows 在独立窗口站写入模拟文字并调用复制通知和入队路径，未启动桌面全局采集。安卓普通 APK 使用授权读取，另一个临时应用只在收到变化时调用 EditText 粘贴，随后按编号模拟复制。电脑用原生编辑框粘贴。遇到错贴或调度超时立即失败，不追赶错过的采样。结尾检查电脑全量编号、收发序号和手机末对历史。延迟从发出测试命令至控制端核对成功，含自动化和轮询，用最近秩计算 P95。
+- 独立存储。先停测试应用读取。手机矩阵将正式源文件与测试入口一起编入独立包，不请求应用权限。每组向手机预置规定数量的合成历史，手机端仅在已授权时排入上传队列。下载方向由测试端按电脑是否授权决定注入集合，不能因此声称已验证实际网络授权。手机端核对分页、重放、游标、保留顺序和解绑，另测上限、过滤与重新打开。Windows 侧两份独立库通过存储测试工程核对。格式检查另用临时包。测试包都不随产品分发。
+
+- 0.1.10 从空白 0.1.9 普通 APK 覆盖升级。用 `python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --startup --upgrade` 核对模拟登录首贴及手机亮屏首贴。另加 `--startup-asleep` 覆盖手机复制后息屏再启动电脑监听。计时包括控制往返和焦点核对，不代表真实启动时间。用另一份空白应用状态将 `--startup` 换为 `--week --downlink`，在开启七天统计期间升级。详见[构建与验证](../../docs/构建与验证.md)。
+
+- `python -B -X utf8 tools/windows-lab/phone.py --desktop-only` 在回环接口验证证书绑定、错误凭据、重放、暂停、自动替换保护和重启恢复。运行前确保 TCP 39768 未占用。
+- `python -B -X utf8 tools/windows-lab/phone.py --isolated-avd` 要求独立、没有宿主剪贴板共享的 TieUClipboardLab，Android API 36 Google APIs x86_64，端口 5586，英文系统界面。使用全新安装的 [UI 测试包](../../mobile/README.md)，仅在此模拟器预先允许通知。需要 OpenCV 和 NumPy。内存解码 WPF 二维码，经标准输入送进手动配对流程。验证双向历史、分页、主动发送、暂停、进程终止与两端断线队列。每次从空应用开始。
+- 在上条命令追加 `--authorized` 时，需在该一次性模拟器内预先启动官方 Shizuku 13 的非 Root 服务。会在此模拟器的授权对话框内选择允许，使用系统设置的搜索框复制合成文本、粘贴新条目并检查结果。禁止对真机执行此脚本。
+- `python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --recovery` 要求实验模拟器已允许贴友通知。进行三次读取进程中断。第一次保持系统设置搜索框在前台，等待新进程出现，仅复制一次新样本，核对电脑收件。第二次退出后立即暂停，观察 12 秒，核对暂停期间复制的样本未送达，继续同步后新样本能到达。第三次在熄屏状态下中断，观察 5 秒，唤醒并解除模拟器锁屏，检查常驻通知恢复和随后第一条新样本。最后停止本轮模拟器上的 Shizuku 服务，观察 20 秒，检查首页及通知显示「已连接电脑」和「需启动 Shizuku」，并验证手动发送。仅向专用 AVD 内通过 UID 2000、进程全名、PID 及启动时间检查的 `dev.tieu.mobile:reader` 和 `shizuku_server` 发 TERM。复跑前需重新启动 Shizuku。脚本轮询进程存在性，只能发现观察期内可见的重启，不能据此证明内部未重试或真机长期稳定。
+- `python -B -X utf8 tools/windows-lab/phone.py --isolated-avd --authorized --recovery --diagnostics` 使用同样的隔离条件。先核对「运行统计」默认关闭，主动开启后在 Windows 测试宿主暂停和恢复监听，再执行上述回归。暂停并重启应用，核对电脑断线和自动重连至少各一次、读取中断 3 或 4 次、自动恢复恰好 2 次、系统到限和异常结束均为 0 次。第二次退出和手动暂停先后顺序不固定，手动继续不计自动恢复。停止并清空统计后再次重启，检查统计保持关闭，配对、暂停状态和手动样本仍在。最后重新启用，模拟一次未暂停的应用强停，连续两次启动确认仅记一次异常，未误记为自动恢复。脚本不打印界面正文，不代表真机长期运行验收。
+- 仅在机主明确同意、可信局域网、双方仅使用测试文本时，可运行 `python -B -X utf8 tools/windows-lab/phone_trial.py --private-wifi`。它选择首个私网 IPv4，在私有窗口站打开一次临时会话，电脑可见窗口只显示短期二维码和状态。手机手动确认配对及授权。桌面测试端只接纳 TieU1、TieU2 和 TieU4 三个固定样本，收到 TieU2 后再发送 TieU3。不启动桌面采集器或热键，结束时解除桌面测试配对。结束后需另外确认手机端清理情况。
+
+## 本机采集
+
 在 Windows 10 x64、Python 3.13.5、psutil 5.9.0、Pillow 11.1.0、pywin32 308 下运行。建议在非生产虚拟机或专用测试账户复测。只从仓库根目录启动。
 
 ```powershell
