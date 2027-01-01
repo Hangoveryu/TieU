@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using TieU.Capture;
+using TieU.Desktop.Sync;
 using TieU.Input;
 using TieU.Storage;
 
@@ -25,6 +26,7 @@ internal sealed class HistorySession : IDisposable
 
   public AppFiles Files { get; }
   public StoreQueue Data { get; }
+  public LanSync Phone { get; }
   public Preferences Preferences { get; }
   public AutoStart Startup { get; }
   public FocusCoordinator Focus { get; } = new();
@@ -37,24 +39,29 @@ internal sealed class HistorySession : IDisposable
   public event Action? OptionsChanged;
   public event Action<string>? Issue;
 
-  public HistorySession(AppFiles files, StoreQueue data, Preferences preferences)
+  public HistorySession(AppFiles files, StoreQueue data, Preferences preferences, bool isolatedSync = false)
   {
     Files = files;
     Data = data;
     Preferences = preferences;
+    Phone = new LanSync(this, () => Changed?.Invoke(), isolatedSync);
     Startup = new AutoStart(files.Portable);
     _monitor = new ClipboardMonitor(preferences.CapturePolicy, SaveAsync, CaptureFailed);
+    _monitor.ClipboardChanged += Phone.ClipboardChanged;
     _maintenance = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMinutes(15) };
     _maintenance.Tick += async (_, _) => await CleanAsync();
     _resume = new DispatcherTimer(DispatcherPriority.Normal);
     _resume.Tick += async (_, _) => await CheckResumeAsync();
   }
 
-  public async Task StartAsync()
+  public async Task StartAsync(uint? startupSequence = null)
   {
     var binding = StartShortcutAsync();
+    var restore = Phone.RestoreAsync(startupSequence);
     Focus.WarmUp();
     _ = ClipboardWriter.GetOwnerAsync();
+    await restore;
+    if (_stopped) return;
     try { await _monitor.StartAsync(); }
     catch (Exception e)
     {
@@ -123,6 +130,7 @@ internal sealed class HistorySession : IDisposable
     if (updateCapture)
     {
       _monitor.Configure(Suspended ? new CapturePolicy(paused: true) : Preferences.CapturePolicy);
+      Phone.RefreshPolicy();
       ScheduleResume();
     }
     OptionsChanged?.Invoke();
@@ -198,7 +206,7 @@ internal sealed class HistorySession : IDisposable
     var persisted = await Data.Run(s =>
     {
       if (_stopped || !_monitor.IsCurrent(item)) return false;
-      if (item.Text != null) s.RecordText(item.Text, item.Source, item.CreatedAt);
+      if (item.Text != null) Phone.Record(s, item);
       else if (item.Image != null)
       {
         var image = item.Image;
@@ -293,6 +301,8 @@ internal sealed class HistorySession : IDisposable
   {
     if (_stopped) return;
     _stopped = true;
+    _monitor.ClipboardChanged -= Phone.ClipboardChanged;
+    Phone.Dispose();
     _maintenance.Stop();
     _resume.Stop();
     HotKey.Dispose();

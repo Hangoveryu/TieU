@@ -27,6 +27,11 @@ internal static partial class Program
       PinOrder();
       Notes();
       NoteLifetime();
+      SyncRoundTrip();
+      SyncHistoryMatrix();
+      SyncRetention();
+      SyncValidation();
+      SyncBackups();
       PanelSnapshots();
       ImageOperations();
       Expiration();

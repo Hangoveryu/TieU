@@ -35,6 +35,7 @@ public partial class SettingsView : UserControl
   {
     _panel = panel;
     _session = session;
+    _session.Phone.Updated += RefreshPhone;
     Version.Text = "贴友   " + typeof(SettingsView).Assembly.GetName().Version.ToString(3) +
       (session.Files.Portable ? "   ·   便携版" : "   ·   Windows x64");
     GeneralTab.IsChecked = true;
@@ -112,7 +113,8 @@ public partial class SettingsView : UserControl
   private void PageChanged(object sender, RoutedEventArgs e)
   {
     var tab = (RadioButton)sender;
-    var page = tab == GeneralTab ? General : tab == PrivacyTab ? Privacy : tab == DataTab ? Data : Help;
+    var page = tab == GeneralTab ? General : tab == PrivacyTab ? Privacy : tab == DataTab ? Data :
+      tab == SyncTab ? SyncPage : Help;
     foreach (FrameworkElement section in Sections.Children)
       section.Visibility = section == page ? Visibility.Visible : Visibility.Collapsed;
     Scroller.ScrollToTop();

@@ -23,8 +23,8 @@ internal static partial class Program
     bool PressKey(Key key, ModifierKeys modifiers) => WithModifiers(modifiers,
       new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel), Environment.TickCount, key)
       { RoutedEvent = Keyboard.PreviewKeyDownEvent }, panel);
-    void MouseAt(int index, MouseButton button, RoutedEvent type) => Box(index).RaiseEvent(
-      new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, button) { RoutedEvent = type });
+    void MouseAt(int index, MouseButton button, RoutedEvent type) => WithModifiers(ModifierKeys.None,
+      new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, button) { RoutedEvent = type }, Box(index));
     async Task SelectMenu(string label)
     {
       KeyPress(panel, Key.Apps);

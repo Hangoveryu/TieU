@@ -1,12 +1,15 @@
 """Read NSIS 3.13 solid LZMA streams and Shell Links. Never load a PE or resolve a link."""
 import hashlib
+import io
 import lzma
 from pathlib import Path
 import stat
 import struct
 import sys
+import zipfile
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
+PREVIOUS = "2.3.0"
 
 
 def require(value, why):
@@ -51,10 +54,11 @@ def blocks(image, uninstall=False):
     return files
 
 
-def inspect_package(root, digest, uninstaller):
+def inspect_package(root, digest, uninstaller, previous=False):
     lab = root / "out/installer-lab"
     scope = lab / "isolated"
-    image = read_file(lab / f"lab-release/tieu-setup-{VERSION}-x64.exe")
+    version = PREVIOUS if previous else VERSION
+    image = read_file(lab / f"lab-release/tieu-setup-{version}-x64.exe")
     require(hashlib.sha256(image).hexdigest() == digest.lower(), "wrong installer hash")
     install = blocks(image)
     remove = blocks(install[-1], True)
@@ -76,9 +80,25 @@ def inspect_package(root, digest, uninstaller):
     location = str(scope).encode("utf-8")
     require(struct.pack("<I", len(location)) + location in agent, "wrong labroot resource")
     contents = {hashlib.sha256(block).hexdigest().upper() for block in install}
-    for item in (root / "out/publish").iterdir():
-        value = hashlib.sha256(read_file(item)).hexdigest().upper()
-        require(value in contents and (item.name + "\t" + value).encode("utf-8") in agent, item.name)
+    files = {item.name: read_file(item) for item in (root / "out/publish").iterdir()}
+    if previous:
+        # Compare the archived installer to its matching portable payload,
+        # never to the current staged binaries. No extraction or execution.
+        zname = f"tieu-portable-{version}-x64.zip"
+        data = read_file(lab / "lab-release" / zname)
+        manifest = read_file(lab / f"lab-release/SHA256SUMS-{version}.txt").decode("ascii")
+        require(manifest.splitlines() == [f"{digest.lower()}  tieu-setup-{version}-x64.exe",
+                                          f"{hashlib.sha256(data).hexdigest()}  {zname}"], "archive identity")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            require(sorted(archive.namelist()) == sorted([*files, "portable.flag"]), "archive names")
+            require(sum(f.file_size for f in archive.infolist()) <= 32 << 20, "archive size")
+            require(not archive.read("portable.flag"), "portable marker")
+            files = {name: archive.read(name) for name in files}
+    for name, data in files.items():
+        value = hashlib.sha256(data).hexdigest().upper()
+        require(value in contents and (name + "\t" + value).encode("utf-8") in agent, name)
+        if previous and uninstaller:
+            require(read_file(uninstaller.parent / name) == data, "installed old payload mismatch")
     if uninstaller:
         actual = read_file(uninstaller)
         require(blocks(actual, True) == remove, "installed uninstaller does not match this Lab package")
@@ -121,8 +141,10 @@ def main():
     scope = root / "out/installer-lab/isolated"
     require(profile in ("TieU", "中文 目录"), "invalid isolated target")
     target = scope / "Apps" / profile
-    if action in ("package", "uninstall"):
-        inspect_package(root, digest, target / "uninstall.exe" if action == "uninstall" else None)
+    if action in ("package", "uninstall", "previous", "previous-installed"):
+        installed = action in ("uninstall", "previous-installed")
+        inspect_package(root, digest, target / "uninstall.exe" if installed else None,
+                        previous=action.startswith("previous"))
     elif action == "link" and folders:
         for folder in folders:
             require(folder in ("Desktop", "Programs"), "unexpected link folder")

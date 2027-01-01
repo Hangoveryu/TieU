@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="week_summary">从 %1$s 起 · 手机采集 %2$d 条\n收到电脑 %3$d 条 · 手机更新 %4$d 次</string>
+  <string name="trial_running">累计运行 %1$s</string>
+  <string name="trial_paused">累计运行 %1$s · 已暂停</string>
+  <string name="trial_reader">读取中断 %1$d 次 · 自动恢复 %2$d 次</string>
+  <string name="trial_network">电脑断线 %1$d 次 · 自动重连 %2$d 次</string>
+  <string name="trial_endings">系统到限 %1$d 次 · 异常结束 %2$d 次</string>
+</resources>

@@ -18,15 +18,18 @@ public partial class App : Application
   private Tray? _tray;
   private MainWindow? _panel;
   private bool _quiet;
+  private uint? _startupSequence;
   private bool _exiting;
   private int _pending;
   private bool _subscribed;
 
-  internal int RunDesktop(AppFiles files, bool quiet, EventWaitHandle activate, StoreQueue data)
+  internal int RunDesktop(AppFiles files, bool quiet, EventWaitHandle activate, StoreQueue data,
+    uint? startupSequence = null)
   {
     _files = files;
     _data = data;
     _quiet = quiet;
+    _startupSequence = startupSequence;
     var wait = ThreadPool.RegisterWaitForSingleObject(activate, (_, _) =>
     {
       Interlocked.Exchange(ref _pending, 1);
@@ -52,7 +55,7 @@ public partial class App : Application
       _subscribed = true;
       SystemEvents.PowerModeChanged += PowerMode;
       SystemEvents.SessionSwitch += SessionChanged;
-      var start = _session.StartAsync();
+      var start = _session.StartAsync(_startupSequence);
       // The listener needs persisted privacy settings but does not need WPF templates.
       InitializeComponent();
       Palette.Apply(preferences.Theme, preferences.ThemePreset);

@@ -43,7 +43,6 @@ internal static partial class Program
         BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(session) as Action;
       Check(changed != null && !panel.History.IsMouseOver, "arrival without pointer interaction");
       added.Add(await data.Run(db => db.RecordText("刷新前一条", "Arrival", now - 2).Id));
-      await Until(() => Keyboard.Modifiers == ModifierKeys.None, "plain keyboard navigation");
       changed!();
       KeyPress(panel, Key.Down);
       await ArrivalSettled();

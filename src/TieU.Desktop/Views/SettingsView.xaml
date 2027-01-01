@@ -147,6 +147,7 @@
         <RadioButton x:Name="GeneralTab" Style="{StaticResource PageTab}" Content="常规" />
         <RadioButton x:Name="PrivacyTab" Style="{StaticResource PageTab}" Content="隐私" />
         <RadioButton x:Name="DataTab" Style="{StaticResource PageTab}" Content="数据" />
+        <RadioButton x:Name="SyncTab" Style="{StaticResource PageTab}" Content="同步" />
         <RadioButton x:Name="HelpTab" Style="{StaticResource PageTab}" Content="快捷键" />
       </StackPanel>
     </Border>
@@ -227,6 +228,62 @@
                    AutomationProperties.Name="忽略的程序名" TextWrapping="Wrap" MinHeight="65" MaxHeight="125"
                    Margin="3,0,3,5" TextChanged="NamesChanged" VerticalScrollBarVisibility="Auto" />
           <TextBlock Style="{StaticResource Hint}" Text="填写程序名，如 notepad.exe，用逗号或换行分隔。启用名单后也会跳过无法确定来源的内容。" />
+        </StackPanel>
+        <StackPanel x:Name="SyncPage" Visibility="Collapsed" IsVisibleChanged="SyncVisibility">
+          <DockPanel Margin="3,16,3,4">
+            <TextBlock x:Name="SyncStatus" DockPanel.Dock="Right" VerticalAlignment="Center"
+                       Foreground="{DynamicResource AccentInk}" FontSize="12" />
+            <TextBlock Text="手机同步" FontSize="16" FontWeight="SemiBold" />
+          </DockPanel>
+          <TextBlock x:Name="SyncHint" Style="{StaticResource Hint}" Margin="3,2,3,10" />
+          <StackPanel x:Name="SyncStart">
+            <DockPanel Margin="3,4,3,6">
+              <Button x:Name="NextAddress" Style="{StaticResource TextButton}" DockPanel.Dock="Right"
+                      Content="切换地址" Click="CycleAddress" />
+              <TextBlock x:Name="LocalAddress" VerticalAlignment="Center" />
+            </DockPanel>
+            <CheckBox x:Name="SharePrevious" Content="配对时发送电脑已有记录" />
+            <TextBlock Style="{StaticResource Hint}" Text="最多 500 条文本和链接。不会发送图片、备注和来源程序名。" />
+            <Button x:Name="PhoneInvite" Content="生成配对码" Click="CreateInvite"
+                    Style="{StaticResource PrimaryButton}" Margin="3,10,3,10" />
+          </StackPanel>
+          <StackPanel x:Name="SyncInvite" Visibility="Collapsed">
+            <Border Background="White" CornerRadius="7" HorizontalAlignment="Center">
+              <Image x:Name="PhoneQr" Width="212" Height="212" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                     AutomationProperties.Name="一次性配对二维码" />
+            </Border>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+              <Button x:Name="ShowInvitation" Content="无法扫码？" Style="{StaticResource TextButton}" Click="ToggleInvitation" />
+              <Button x:Name="CancelInvite" Content="取消配对" Style="{StaticResource TextButton}" Click="CancelPairing" />
+            </StackPanel>
+            <TextBlock x:Name="ManualInvitation" TextWrapping="Wrap" FontFamily="Consolas" Margin="4"
+                       Visibility="Collapsed" FontSize="13" />
+          </StackPanel>
+          <StackPanel x:Name="SyncDevice" Visibility="Collapsed">
+            <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource FieldStroke}"
+                    BorderThickness="1" CornerRadius="7" Padding="11,9" Margin="3,2,3,9">
+              <DockPanel>
+                <Button x:Name="PhoneSwitch" DockPanel.Dock="Right" Style="{StaticResource Action}"
+                        VerticalAlignment="Center" Click="ToggleSync" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="Android 手机" FontWeight="SemiBold" />
+                  <TextBlock x:Name="PhoneLast" Style="{StaticResource Small}" Margin="0,3,4,0" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <CheckBox x:Name="PhoneLive" Content="用手机新复制的文字更新电脑剪贴板" Click="ToggleLive" />
+            <TextBlock Style="{StaticResource Hint}" Text="新文字可覆盖图片和富文本。短断重连限 30 秒。登录自启且剪贴板为空时，可接续手机最后复制的普通文字，不限时。" />
+            <TextBlock x:Name="PhoneReceipt" Style="{StaticResource Hint}" Visibility="Collapsed" />
+            <Button x:Name="PhoneHistory" Content="发送已有记录…" Style="{StaticResource Action}"
+                    Click="ShareHistory" Margin="3,10,3,5" />
+            <UniformGrid Columns="2">
+              <Button x:Name="WeekAction" Content="开始 7 天诊断…" Style="{StaticResource TextButton}" Click="ToggleWeek" />
+              <Button x:Name="PhoneForget" Content="解除配对…" Style="{StaticResource TextButton}" Click="ForgetPhone" />
+            </UniformGrid>
+            <TextBlock x:Name="WeekInfo" Style="{StaticResource Hint}" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <TextBlock x:Name="SyncPrivacy" Style="{StaticResource Hint}" Margin="3,8,3,10" />
         </StackPanel>
         <StackPanel x:Name="Data" Visibility="Collapsed">
           <TextBlock Text="自动清理" Style="{StaticResource Caption}" />
